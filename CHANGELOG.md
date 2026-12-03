@@ -15,6 +15,34 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V1.18.1 — 3 de diciembre de 2026
+
+**No se podía guardar un cambio de divisa escrito con coma decimal.** El formulario mostraba
+`113,17` y al guardar respondía «falta el importe que sale», aunque el campo estuviera lleno.
+
+### Qué pasaba
+
+El mapeo `importe → importeSalida` existía, pero convertía con `Number("113,17")`, que da
+**`NaN`**; en JSON un `NaN` viaja como **`null`** y el servidor lo veía vacío. Quien escribía
+`113.17` con punto no lo notaba; **quien escribía con coma —lo normal en la app— se quedaba
+sin poder guardar**.
+
+- Ahora hay un `aNumero()` que aguanta la coma española (y los miles: `1.234,56` → 1234.56).
+  Se usa para `importeSalida`, `importeEntrada` **y `tipoCambio`**, que además se guardaba
+  como texto (`'0,92'`) en vez de número.
+- **`undefined` en el pie del formulario**: `AYUDA_IMPORTE` no tenía entrada para
+  `cambio_divisa` y el `textContent` imprimía `undefined`. Ahora hay respaldo (`|| ""`) y un
+  texto propio para el tipo: qué es un cambio de divisa y que manda el tipo que pongas tú.
+
+### Verificación
+
+- **319 tests** verdes · `node --check` OK.
+- Navegador con **comas** (`113,17` y `0,92`): sin `undefined`, ayuda correcta, resumen
+  `113,17 USD × 0.92 = 104,12 EUR`, guardado con `importeSalida: 113.17`,
+  `importeEntrada: 104.12`, `tipoCambio: 0.92` (números) y **sin error**.
+
+---
+
 ## V1.18 — 3 de diciembre de 2026
 
 **Dos bugs del cambio de divisa, los dos con la misma raíz: la app se fiaba de lo que el

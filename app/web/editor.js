@@ -343,6 +343,17 @@
   const COLOR_FUENTE = { morningstar: "var(--s3)", yahoo: "var(--s7)", coingecko: "var(--s4)" };
   const decimal = v => v == null || v === "" ? "" : String(v).replace(".", ",");
 
+  /** Texto de un campo numérico a número, aguantando la coma española.
+      `Number("113,17")` es NaN, y un NaN se va al servidor como null: así se
+      perdía el importe que sale. "1.234,56" → 1234.56; "113,17" → 113.17. */
+  const aNumero = v => {
+    const s = String(v == null ? "" : v).trim();
+    if (!s) return "";
+    const limpio = s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s;
+    const n = Number(limpio);
+    return isFinite(n) ? n : "";
+  };
+
   /** El buscador de precios (ISIN, ticker o nombre). Es EL MISMO en el modal de
       producto y en la vista previa de importación: misma caja, misma llamada a
       api/buscar, mismas tarjetas .bItem y mismos mensajes.
@@ -813,7 +824,9 @@
     dividendo: "Lo que te ingresaron por el dividendo o el cupón, con la retención y las comisiones ya descontadas: es lo que llega a tu cuenta.",
     interes: "Lo que te ingresaron por el interés, con la retención (si la hubo) ya descontada: es lo que llega a tu cuenta.",
     comision: "Comisiones sueltas, como la de custodia. Las de compra y venta ya van dentro de su importe.",
-  };
+    cambio_divisa: "Dinero que sale de una cuenta en una moneda y entra en otra en la suya: "
+      + "lo que sale por el tipo de cambio que pongas.",
+};
   // Movimientos de una cuenta: pueden llevar contrapartida (la otra cuenta).
   const MOV_CONTRAPARTIDA = ["deposito", "retirada", "transferencia", "traspaso", "saldo",
                              "cambio_divisa", "apertura", "interes", "impuesto", "comision"];
@@ -1246,9 +1259,9 @@
         const cO = cuentaDe(d.cuenta) || {}, cD = cuentaDe(d.contrapartida) || {};
         d.monedaSalida = (cO.moneda || d.moneda || "EUR").toUpperCase();
         d.monedaEntrada = (cD.moneda || "EUR").toUpperCase();
-        d.importeSalida = Number(d.importe);   // el que sale, en su moneda (aparte del EUR)
-        d.tipoCambio = d.tcCambio;
-        d.importeEntrada = d.impEntrada;
+        d.importeSalida = aNumero(d.importe);  // el que sale, en su moneda (aparte del EUR)
+        d.tipoCambio = aNumero(d.tcCambio);
+        d.importeEntrada = aNumero(d.impEntrada);
         d.comisionMoneda = d.comMoneda || "origen";
         d.moneda = d.monedaSalida;      // el importe que se manda es el que SALE
         delete d.tcCambio; delete d.impEntrada; delete d.comMoneda;
@@ -1391,7 +1404,9 @@
       caja.hidden = !conVin;
       vinMostrado = !!conVin;
       // Con la caja de unidades oculta, la del importe ocupa su hueco sin descuadrar la rejilla.
-      $("#mAyuda").textContent = AYUDA_IMPORTE[t] + (p && manual(p) && t === "compra"
+      // `AYUDA_IMPORTE` no tiene entrada para todos los tipos (cambio_divisa entre
+      // ellos): sin este respaldo la ayuda del pie decía «undefined».
+      $("#mAyuda").textContent = (AYUDA_IMPORTE[t] || "") + (p && manual(p) && t === "compra"
         ? " Como este producto se valora a mano, las unidades son opcionales." : "")
         + (esRenta && cid ? ` El dinero entra en «${nombre(cuentaDe(cid))}»: su saldo sube en ese importe.` : "");
       // De qué cuenta sale o entra el dinero, en texto y no solo en el desplegable: en
