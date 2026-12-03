@@ -417,8 +417,11 @@ def guarda_movimiento(cfg, datos):
     if tipo == "cambio_divisa":
         sal = numero(datos.get("importeSalida"), "el importe que sale", errores,
                      obligatorio=True, mayor_que=0)
+        # Opcional: si no llega, el servidor lo calcula con el tipo de cambio.
         ent = numero(datos.get("importeEntrada"), "el importe que entra", errores,
-                     obligatorio=True, mayor_que=0)
+                     obligatorio=False, minimo=0)
+        if ent is not None and ent <= 0:
+            errores.append("El importe que entra tiene que ser mayor que 0.")
         numero(datos.get("tipoCambio"), "el tipo de cambio", errores,
                obligatorio=True, mayor_que=0)
         if not cp:

@@ -1075,3 +1075,61 @@ def test_las_previsualizaciones_no_escriben_y_valen_para_viewer(cliente_cuenta):
                             json={"texto": "fecha,tipo,unidades,importe,comision,impuestos,nota\n"
                                            "2026-10-01,deposito,,10.00,0,0,x\n"}, headers=h)
     assert r.status_code == 200
+
+
+def test_el_tipo_de_cambio_manual_se_guarda_tal_cual():
+    """El caso real: el bróker aplicó 0,95 y la app no debe imponer el 0,88 del día."""
+    cfg, eur, usd = _dos_cuentas()
+    mov = _cambio(cfg, eur, usd, salida=100.0, entrada=95.0, tc=0.95)
+    assert float(mov["tipoCambio"]) == pytest.approx(0.95)
+    assert motor.importe_en_cuenta(mov, "USD") == 100.0
+    assert motor.importe_en_cuenta(mov, "EUR") == 95.0
+
+
+def test_un_viewer_no_puede_crear_un_cambio_de_divisa():
+    cfg, eur, usd = _dos_cuentas()
+    ruta = os.path.join(s.DATOS, "cartera.json")
+    previo = open(ruta, encoding="utf-8").read() if os.path.exists(ruta) else None
+    almacen.guarda(ruta, cfg)
+    try:
+        c = s.app.test_client()
+        r = c.post("/api/movimientos", headers={"Remote-Role": "Member"}, json={
+            "tipo": "cambio_divisa", "fecha": "2026-10-05", "cuenta": usd["id"],
+            "contrapartida": eur["id"], "moneda": "USD", "importe": 100,
+            "importeSalida": 100, "monedaSalida": "USD",
+            "importeEntrada": 95, "monedaEntrada": "EUR", "tipoCambio": 0.95})
+        assert r.status_code == 403
+        assert "solo lectura" in " ".join(r.get_json()["errores"])
+    finally:
+        if previo is None: os.remove(ruta)
+        else: open(ruta, "w", encoding="utf-8").write(previo)
+
+
+def _cambio_sin_entrada(cfg, eur, usd, salida=100.0, tc=0.95, com=None, com_mon=None):
+    d = {"tipo": "cambio_divisa", "fecha": "2026-10-05", "cuenta": usd["id"],
+         "contrapartida": eur["id"], "moneda": "USD", "importe": salida,
+         "importeSalida": salida, "monedaSalida": "USD",
+         "monedaEntrada": "EUR", "tipoCambio": tc}
+    if com is not None:
+        d["comision"] = com
+        d["comisionMoneda"] = com_mon or "origen"
+    return almacen.guarda_movimiento(cfg, s._importe_en_eur(d))
+
+
+def test_sin_importe_entrante_se_calcula():
+    cfg, eur, usd = _dos_cuentas()
+    mov = _cambio_sin_entrada(cfg, eur, usd, salida=100.0, tc=0.95)
+    assert float(mov["importeEntrada"]) == pytest.approx(95.0, abs=0.01)
+    assert motor.importe_en_cuenta(mov, "EUR") == pytest.approx(95.0, abs=0.01)
+
+
+def test_sin_importe_entrante_con_comision_en_origen():
+    cfg, eur, usd = _dos_cuentas()
+    mov = _cambio_sin_entrada(cfg, eur, usd, salida=100.0, tc=0.95, com=2.0, com_mon="origen")
+    assert float(mov["importeEntrada"]) == pytest.approx((100 - 2) * 0.95, abs=0.01)
+
+
+def test_sin_importe_entrante_con_comision_en_destino():
+    cfg, eur, usd = _dos_cuentas()
+    mov = _cambio_sin_entrada(cfg, eur, usd, salida=100.0, tc=0.95, com=1.0, com_mon="destino")
+    assert float(mov["importeEntrada"]) == pytest.approx(100 * 0.95 - 1, abs=0.01)

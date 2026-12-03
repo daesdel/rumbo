@@ -999,6 +999,15 @@ def _importe_en_eur(datos):
         datos["comision"] = round(com * tc, 2)
     if datos.get("tipo") == "cambio_divisa":
         datos["tipoCambio"] = tc_usuario      # el de la operación, no el oficial
+        # Si no viene el importe que entra, se calcula: el campo del formulario es
+        # una comodidad, no un requisito. Fórmula acordada, con la comisión donde se
+        # cobró:  (salida − comisión en origen) × tipo  −  comisión en destino
+        if not datos.get("importeEntrada"):
+            com3 = com_usuario
+            en_origen = str(datos.get("comisionMoneda") or "origen").strip().upper() != "DESTINO"
+            base = float(imp) - (float(com3) if (com3 and en_origen) else 0.0)
+            resto = 0.0 if en_origen else (float(com3) if com3 else 0.0)
+            datos["importeEntrada"] = round(base * float(tc_usuario or 0) - resto, 2)
         # La comisión se pasa a euros con el cambio de SU moneda, no la de salida.
         com2 = com_usuario                     # el original: el genérico ya lo tocó
         if com2 not in (None, "", 0):

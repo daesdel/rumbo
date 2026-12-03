@@ -510,9 +510,11 @@
         ? n(f.elements.impEntrada.value.replace(",", ".")) : calc;
       if (!f.elements.impEntrada.dataset.toco) f.elements.impEntrada.value = calc ? calc.toFixed(2) : "";
       f.querySelectorAll(".siCambio .sufEnt").forEach(s => { s.textContent = sufDe(md); });
+      // Con comisión en la moneda que sale, el paréntesis importa: (100 − 2) × 0,95.
       const partes = [];
-      if (sal) partes.push(`${num(sal, 2)} ${mo}`);
-      if (com && enOrigen) partes.push(`− ${num(com, 2)} ${mo}`);
+      const resta = com && enOrigen;
+      if (sal) partes.push(resta ? `(${num(sal, 2)} ${mo}` : `${num(sal, 2)} ${mo}`);
+      if (resta) partes.push(`− ${num(com, 2)} ${mo})`);
       if (tc) partes.push(`× ${tc}`);
       const igual = calc ? ` = ${num(calc, 2)} ${md}` : "";
       const linea = (partes.length ? partes.join(" ") : "Escribe el importe y el tipo de cambio") + igual;
@@ -1222,6 +1224,7 @@
             ${campo("Importe que entra", '<div class="conSufijo"><input name="impEntrada" inputmode="decimal" placeholder="0,00"><span class="sufEnt">€</span></div>', "en la moneda de la cuenta destino")}
             ${campo("Comisión en", '<select name="comMoneda"><option value="origen">moneda que sale</option><option value="destino">moneda que entra</option></select>', "de dónde se resta")}
           </div>
+          <p class="subt" id="mNotaCambio" style="margin:0 0 6px"></p>
           <p class="resumenCambio" id="mResumenCambio"></p>
         </div>
         ${campo("Nota", '<input name="nota" maxlength="200" placeholder="Por ejemplo: aportación mensual">', "opcional", "ancho")}
@@ -1233,6 +1236,12 @@
     async f => {
       const d = campos(f);
       if (!nuevo) d.id = m.id;
+      if (d.tipo === "transferencia" && d.tcCambio) {
+        const cO = cuentaDe(d.cuenta) || {}, cD = cuentaDe(d.contrapartida) || {};
+        if ((cO.moneda||"EUR").toUpperCase() !== (cD.moneda||"EUR").toUpperCase()) {
+          d.tipo = "cambio_divisa";      // es lo que es, aunque se entrara por «transferencia»
+        }
+      }
       if (d.tipo === "cambio_divisa") {
         const cO = cuentaDe(d.cuenta) || {}, cD = cuentaDe(d.contrapartida) || {};
         d.monedaSalida = (cO.moneda || d.moneda || "EUR").toUpperCase();
@@ -1266,6 +1275,8 @@
     rellena(f, { ...m, producto: m.producto || "", cuenta: cuentaPorDef, propietario: propPorDef,
       contrapartida: m.contrapartida || "", productoOrigen: m.productoOrigen || "",
       moneda: monPorDef,
+      tcCambio: m.tipoCambio != null ? m.tipoCambio : "",
+      impEntrada: m.importeEntrada != null ? m.importeEntrada : "",
       fecha: copia ? hoy() : m.fecha,
       impuestos: m.impuestos != null ? decimal(m.impuestos) : "",
       unidades: decimal(m.unidades || ""),
@@ -1301,9 +1312,11 @@
         ? n(f.elements.impEntrada.value.replace(",", ".")) : calc;
       if (!f.elements.impEntrada.dataset.toco) f.elements.impEntrada.value = calc ? calc.toFixed(2) : "";
       f.querySelectorAll(".siCambio .sufEnt").forEach(s => { s.textContent = sufDe(md); });
+      // Con comisión en la moneda que sale, el paréntesis importa: (100 − 2) × 0,95.
       const partes = [];
-      if (sal) partes.push(`${num(sal, 2)} ${mo}`);
-      if (com && enOrigen) partes.push(`− ${num(com, 2)} ${mo}`);
+      const resta = com && enOrigen;
+      if (sal) partes.push(resta ? `(${num(sal, 2)} ${mo}` : `${num(sal, 2)} ${mo}`);
+      if (resta) partes.push(`− ${num(com, 2)} ${mo})`);
       if (tc) partes.push(`× ${tc}`);
       const igual = calc ? ` = ${num(calc, 2)} ${md}` : "";
       const linea = (partes.length ? partes.join(" ") : "Escribe el importe y el tipo de cambio") + igual;
@@ -1337,9 +1350,21 @@
                                            || t === "cambio_divisa");
       // Cambio de divisa: sus tres campos propios y el resumen en vivo. El producto
       // no pinta nada: es dinero que pasa de una cuenta a otra.
-      const esCambio = t === "cambio_divisa";
+      // Un traspaso entre cuentas de monedas distintas ES un cambio de divisa: si no
+      // se enseña el campo del tipo, la app lo pone sola con el cambio del día y el
+      // saldo no cuadra con el extracto del bróker. Se enseña también aquí.
+      const mo = ((cuentaDe(f.elements.cuenta.value)||{}).moneda||"EUR").toUpperCase();
+      const md = ((cuentaDe(f.elements.contrapartida.value)||{}).moneda||"EUR").toUpperCase();
+      const esCambio = t === "cambio_divisa" || (t === "transferencia" && mo !== md);
       const cajaCam = f.querySelector(".siCambio");
-      if (cajaCam) cajaCam.hidden = !esCambio;
+      if (cajaCam) {
+        cajaCam.hidden = !esCambio;
+        const nota = f.querySelector("#mNotaCambio");
+        if (nota) nota.textContent = t === "transferencia"
+          ? "Las dos cuentas están en monedas distintas (" + mo + " y " + md + "). "
+            + "Pon el tipo de cambio que te dio el bróker: si lo dejas vacío se usará el del día."
+          : "";
+      }
       if (esCambio) pintaCambio();
       // Una entrega entrante (escisión) no mueve dinero de ninguna cuenta.
       f.querySelector(".cuentaCampo").hidden = t === "entrega";

@@ -15,6 +15,53 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V1.18 — 3 de diciembre de 2026
+
+**Dos bugs del cambio de divisa, los dos con la misma raíz: la app se fiaba de lo que el
+formulario mandara en vez de saber resolverlo.**
+
+### Bug A — una transferencia entre monedas distintas perdía el tipo de cambio
+
+Al mover dinero entre dos cuentas de **moneda diferente**, el formulario lo trataba como una
+`transferencia` normal: **no ofrecía el tipo de cambio** y el servidor aplicaba el **oficial
+del día** en silencio. El extracto del bróker nunca cuadraba.
+
+- Ahora, si origen y destino están en **monedas distintas**, aparece el bloque del cambio
+  (tipo, importe entrante y comisión) **también en una transferencia**, con una nota
+  explicando qué se va a usar si se deja el tipo vacío.
+- Al guardar, ese traspaso se guarda como **`cambio_divisa`**, que es lo que de verdad es,
+  con los dos importes y **el tipo que puso el usuario**. Si se deja vacío, se usa el oficial.
+
+### Bug B — `importeEntrada` era obligatorio y no había quién lo calculara
+
+Con el tipo `cambio_divisa`, si el importe entrante llegaba vacío —lo borraste, o el
+autocompletado no llegó a dispararse— el servidor respondía «falta el importe que entra» y no
+había salida sin inventarse un número.
+
+- **Ahora es opcional.** Si no llega, se calcula en el servidor:
+  **`(salida − comisión en origen) × tipo − comisión en destino`**, con la comisión en la
+  moneda donde se cobró (la fórmula que ya se acordó).
+- Si llega, **se respeta tal cual** (el bróker redondea y aplica su spread).
+- El campo **sigue visible y editable**, precargado con el cálculo, y **al editar un
+  movimiento se rellena con el importe guardado**.
+- La regla de fondo: **el servidor no se fía de que el formulario rellene un campo**. Si el
+  dato falta, lo sabe resolver.
+
+### Detalle
+
+- El resumen en vivo ahora pone **paréntesis** cuando la comisión va en la moneda que sale:
+  `(100 USD − 2 USD) × 0,95 = 93,10 EUR`. Antes se leía como `100 − 2 × 0,95`, que es otra
+  cosa.
+
+### Verificación
+
+- **319 tests** (3 nuevos): sin importe entrante se calcula; con comisión en origen
+  (2 USD, 0,95) → **93,10**; con comisión en destino (1 EUR, 0,95) → **94,00**.
+- **Navegador**: los siete campos visibles; vaciar el campo a mano y guardar **no da error**
+  y el servidor guarda el calculado; el resumen sigue mostrando la cuenta con el campo vacío.
+
+---
+
 ## V1.17 — 19 de noviembre de 2026
 
 **Se enciende el control de accesos en producción.** Hasta ahora el código estaba desplegado
