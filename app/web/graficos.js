@@ -259,12 +259,53 @@
   /* ==================================================
      Linea simple con marcadores de eventos
      ================================================== */
+  /** EMAs y MACD de una serie. `null` al principio (hace falta histórico para la EMA
+      lenta y otros 9 puntos para la señal): el gráfico lo pinta como hueco, no como 0.
+      Un hueco en la serie no rompe la EMA: se mantiene el valor anterior. */
+  function macd(valores, rapido, lento, senal) {
+    rapido = rapido || 12; lento = lento || 26; senal = senal || 9;
+    const n = valores.length;
+    const ema = (src, per) => {
+      const k = 2 / (per + 1), out = new Array(n).fill(null);
+      let prev = null, vistos = 0;
+      for (let i = 0; i < n; i++) {
+        const v = src[i];
+        if (v == null) { out[i] = prev; continue; }
+        prev = vistos === 0 ? v : v * k + prev * (1 - k);
+        vistos++; out[i] = prev;
+      }
+      return out;
+    };
+    const e12 = ema(valores, rapido), e26 = ema(valores, lento);
+    const m = new Array(n).fill(null);
+    let vistos = 0;
+    for (let i = 0; i < n; i++) {
+      if (e12[i] == null || e26[i] == null) continue;
+      vistos++;
+      if (vistos >= lento) m[i] = e12[i] - e26[i];
+    }
+    const s = new Array(n).fill(null);
+    let prev = null, cont = 0;
+    for (let i = 0; i < n; i++) {
+      if (m[i] == null) continue;
+      prev = cont === 0 ? m[i] : m[i] * (2 / (senal + 1)) + prev * (1 - 2 / (senal + 1));
+      cont++; s[i] = cont >= senal ? prev : null;
+    }
+    const h = m.map((v, i) => (v == null || s[i] == null) ? null : v - s[i]);
+    return { macd: m, senal: s, hist: h };
+  }
+
   function lineaConEventos(cont, cfg) {
     cont.innerHTML = "";
     const W = Math.max(cont.clientWidth, 320);
     const H = cfg.alto || 240;
     const P = { t: 14, r: 14, b: 26, l: 62 };
-    const iw = W - P.l - P.r, ih = H - P.t - P.b;
+    const iw = W - P.l - P.r;
+    // Panel inferior opcional (MACD). Si no viene, todo queda como estaba.
+    const ind = cfg.indicador || null;
+    const altoInd = ind ? Math.max(60, Math.round((H - P.t - P.b) * 0.30)) : 0;
+    const ih = H - P.t - P.b - (ind ? altoInd + 10 : 0);
+    const yI0 = P.t + ih + 10, ihI = altoInd;
     const fechas = cfg.fechas, n = fechas.length;
     const vals = cfg.valores;
     const validos = vals.filter(v => v != null);
@@ -278,6 +319,18 @@
     const esc = escalaBonita(maxV, cfg.desdeCero === false ? minV - (maxV - minV) * 0.12 : 0);
     const x = i => P.l + (n === 1 ? iw / 2 : i * iw / (n - 1));
     const y = v => P.t + ih - ((v - esc.min) / (esc.max - esc.min)) * ih;
+    let escI = null, yI = null;
+    if (ind) {
+      const vs = [0];
+      (ind.series || []).forEach(s => (s.valores || []).forEach(v => { if (v != null) vs.push(v); }));
+      if (vs.length > 1) {
+        // Escala simétrica: el MACD oscila alrededor de 0, y con una escala normal el
+        // cero se pega al borde y el indicador se ve aplastado.
+        const m = Math.max(Math.abs(Math.max.apply(null, vs)), Math.abs(Math.min.apply(null, vs)));
+        escI = escalaBonita(m, -m);
+        yI = v => yI0 + ihI - ((v - escI.min) / (escI.max - escI.min)) * ihI;
+      }
+    }
 
     const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "grafico" });
     for (let v = esc.min; v <= esc.max + 1e-9; v += esc.paso) {
@@ -322,11 +375,54 @@
     (cfg.eventos || []).forEach(ev => {
       const i = idx[ev.fecha];
       if (i === undefined || vals[i] == null) return;
-      svg.appendChild(el("circle", {
-        cx: x(i), cy: y(vals[i]), r: ev.r || 4.5,
-        fill: ev.color || cfg.color, class: "marcador" + (ev.aro ? " aro" : "")
-      }));
+      const cx = x(i), cy = y(vals[i]), s2 = ev.r || 5, fill = ev.color || cfg.color;
+      if (ev.forma === "compra" || ev.forma === "venta") {
+        const pts = ev.forma === "compra"
+          ? `${cx},${cy - s2 - 1} ${cx - s2},${cy + s2} ${cx + s2},${cy + s2}`
+          : `${cx},${cy + s2 + 1} ${cx - s2},${cy - s2} ${cx + s2},${cy - s2}`;
+        svg.appendChild(el("polygon", { points: pts, fill, class: "marcador" }));
+      } else if (ev.forma === "dividendo") {
+        svg.appendChild(el("polygon", {
+          points: `${cx},${cy - s2} ${cx + s2},${cy} ${cx},${cy + s2} ${cx - s2},${cy}`,
+          fill, class: "marcador" }));
+      } else {
+        svg.appendChild(el("circle", {
+          cx, cy, r: ev.r || 4.5, fill, class: "marcador" + (ev.aro ? " aro" : "")
+        }));
+      }
     });
+
+    // ------- panel inferior (MACD): eje, cero, barras y líneas -------
+    if (ind && escI && yI) {
+      svg.appendChild(el("line", { x1: P.l, x2: W - P.r, y1: yI0, y2: yI0, class: "eje" }));
+      if (0 >= escI.min && 0 <= escI.max) {
+        svg.appendChild(el("line", { x1: P.l, x2: W - P.r, y1: yI(0), y2: yI(0), class: "cero" }));
+      }
+      (ind.series || []).forEach(s => {
+        if (s.tipo === "barras" && iw / n >= 1.2) {
+          const ancho = Math.max(1, iw / n - 1);
+          s.valores.forEach((v, i) => {
+            if (v == null) return;
+            const y0 = yI(0), yv = yI(v);
+            svg.appendChild(el("rect", {
+              x: (x(i) - ancho / 2).toFixed(1), y: Math.min(y0, yv).toFixed(1),
+              width: ancho.toFixed(1), height: Math.max(0.5, Math.abs(yv - y0)).toFixed(1),
+              fill: v >= 0 ? (s.pos || css("--pos")) : (s.neg || css("--neg")),
+              class: "macdHist", "fill-opacity": 0.75 }));
+          });
+        } else {
+          let d = "", ab = false;
+          s.valores.forEach((v, i) => {
+            if (v == null) { ab = false; return; }
+            d += (ab ? "L" : "M") + x(i).toFixed(1) + " " + yI(v).toFixed(1) + " ";
+            ab = true;
+          });
+          svg.appendChild(el("path", { d, fill: "none", stroke: s.color, "stroke-width": 1.6,
+                                       "stroke-linejoin": "round", class: "macdLinea" }));
+        }
+      });
+      svg.appendChild(txt(P.l + 2, yI0 + 12, ind.nombre, "indEtiqueta"));
+    }
 
     svg.appendChild(el("line", { x1: P.l, x2: W - P.r, y1: P.t + ih, y2: P.t + ih, class: "eje" }));
     indicesEjeX(n, W < 520 ? 4 : 7).forEach(i => {
@@ -335,11 +431,11 @@
     });
 
     const g = el("g", { class: "cursor", opacity: 0 });
-    const linea = el("line", { y1: P.t, y2: P.t + ih, class: "crosshair" });
+    const linea = el("line", { y1: P.t, y2: H - P.b, class: "crosshair" });
     const punto = el("circle", { r: 5.5, fill: cfg.color, class: "punto" });
     g.appendChild(linea); g.appendChild(punto);
     svg.appendChild(g);
-    const captura = el("rect", { x: P.l, y: P.t, width: iw, height: ih, fill: "transparent", style: "cursor:crosshair" });
+    const captura = el("rect", { x: P.l, y: P.t, width: iw, height: H - P.b - P.t, fill: "transparent", style: "cursor:crosshair" });
     svg.appendChild(captura);
     cont.appendChild(svg);
 
@@ -355,6 +451,15 @@
       punto.setAttribute("cx", x(i)); punto.setAttribute("cy", y(vals[i]));
       let extra = "";
       (porFecha[fechas[i]] || []).forEach(e => { extra += `<div class="ttEvento">${escapar(e.texto)}</div>`; });
+      if (ind) {
+        let filas = "";
+        (ind.series || []).forEach(s => {
+          const v = (s.valores || [])[i];
+          if (v == null) return;
+          filas += `<tr><td><i class="raya" style="background:${s.color}"></i>${escapar(s.nombre)}</td><td>${v.toFixed(3)}</td></tr>`;
+        });
+        if (filas) extra += `<table class="ttInd">${filas}</table>`;
+      }
       if (cfg.overlay && cfg.overlay.valores[i] != null)
         extra += `<table><tr><td><i class="raya"></i>${escapar(cfg.overlay.nombre)}</td><td>${fmtEur(cfg.overlay.valores[i])}</td></tr></table>`;
       tt.innerHTML = `<b>${fmtFecha(fechas[i])}</b><div class="ttTotal">${cfg.formatoTT ? cfg.formatoTT(vals[i]) : fmtEur(vals[i])}</div>${extra}`;
@@ -774,7 +879,7 @@
 
   global.G = {
     fmtEur, fmtEurCorto, fmtPct, fmtPctSigno, fmtEurSigno, fmtFecha, fmtFechaCorta, fmtMes, nfNum: nfUnidades,
-    areaApilada, lineaConEventos, barrasApiladas, donut, mini, escalaBonita, css,
+    macd, areaApilada, lineaConEventos, barrasApiladas, donut, mini, escalaBonita, css,
     barrasHorizontales, barrasSimples, multiLinea, barrasAgrupadas,
     setMoneda: m => { MONEDA = m === "USD" ? "USD" : "EUR"; },
     moneda: () => MONEDA,

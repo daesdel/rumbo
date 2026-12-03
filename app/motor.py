@@ -1101,6 +1101,17 @@ def construir(cfg, carpeta, descargar=True):
                 if m.get("tipo") == "compra":
                     p["aportaciones"].append({"fecha": m["fecha"], "importe": round(float(m.get("importe") or 0), 2)})
 
+        # Marcadores de la gráfica: compras, ventas y dividendos con su fecha y su
+        # importe. La gráfica los pinta como triángulos (compra hacia arriba, venta
+        # hacia abajo) y rombos (dividendo). Se filtran con el zoom en el frontend
+        # porque solo se dibujan si su fecha está en la ventana.
+        p["eventos"] = [
+            {"fecha": m["fecha"], "tipo": m["tipo"],
+             "importe": round(float(m.get("importe") or 0), 2)}
+            for m in sorted(movs, key=lambda x: x["fecha"])
+            if m.get("tipo") in ("compra", "venta", "dividendo")
+        ]
+
         pf = d(min(fechas_p))
         primera = pf if primera is None else min(primera, pf)
         productos.append(p)

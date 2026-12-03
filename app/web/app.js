@@ -2142,17 +2142,42 @@
     const paleta = tonos(color(p));
     const rangoFondo = estado.rangoFondo;
     const fechas = cortaDe(D.fechas, rangoFondo);
-    const eventos = (p.aportaciones || []).filter(a => a.importe).map(a => {
+    // Si el motor trae los movimientos (compra/venta/dividendo), se pintan con su
+    // forma. Si no, se sigue con los círculos de aportaciones de siempre.
+    const COLOR_EV = { compra: G.css("--pos"), venta: G.css("--neg"), dividendo: G.css("--s3") };
+    const eventosMov = (p.eventos || []).map(e => ({
+      fecha: e.fecha, forma: e.tipo, color: COLOR_EV[e.tipo] || G.css("--s1"), r: 5,
+      texto: `${e.tipo[0].toUpperCase()}${e.tipo.slice(1)}: ${G.fmtEur(e.importe)}`,
+    }));
+    const eventos = eventosMov.length ? eventosMov
+      : (p.aportaciones || []).filter(a => a.importe).map(a => {
       const niv = a.nivel == null ? 1 : a.nivel;
       return {
-        fecha: a.fecha, color: paleta[niv], aro: niv === 2, r: 5,
+        fecha: a.fecha, color: paleta[niv], aro: niv === 2, r: 5, forma: "compra",
         texto: `${["Aportación pequeña", "Aportación habitual", "Aportación extraordinaria"][niv]}: ${G.fmtEur(a.importe)}`,
       };
     });
+    // El MACD se calcula sobre la serie COMPLETA y luego se recorta con el zoom: así
+    // el valor de un día no cambia según la ventana que estés mirando (si se
+    // calculara sobre la ventana, el MACD de 1M no cuadraría con el de 3M).
+    const serieMacd = verVL ? (p.navSerie || []) : (p.serie || []);
+    const mm = G.macd(serieMacd, 12, 26, 9);
+    const i0Macd = desdeIdxDe(rangoFondo);
+    const corte = a => (a || []).slice(i0Macd);
+    const indicador = serieMacd.length
+      ? { nombre: "MACD (12, 26, 9) · " + (verVL ? "VL" : "valor"),
+          series: [
+            { nombre: "MACD", valores: corte(mm.macd), color: G.css("--s1") },
+            { nombre: "Señal", valores: corte(mm.senal), color: G.css("--s3") },
+            { nombre: "Histograma", tipo: "barras", valores: corte(mm.hist),
+              pos: G.css("--pos"), neg: G.css("--neg") },
+          ] }
+      : null;
     G.lineaConEventos($("#grafFondo"), {
       fechas,
+      indicador,
       valores: cortaDe(verVL ? p.navSerie : p.serie, rangoFondo),
-      color: color(p), alto: 280, eventos, desdeCero: !verVL,
+      color: color(p), alto: 340, eventos, desdeCero: !verVL,
       overlay: verVL ? null : ((p.serieAportado || []).some(v => v)
         ? { nombre: "Aportado", valores: cortaDe(p.serieAportado, rangoFondo) } : null),
       formatoY: verVL ? (v => G.fmtEur(v, v > 500 ? 0 : 2)) : null,

@@ -15,6 +15,61 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V1.19 — 3 de diciembre de 2026
+
+**La gráfica de un producto se parece a la de Portfolio Performance, en versión Rumbo.**
+
+### MACD (12, 26, 9) en un panel debajo del precio
+
+- **`G.macd()`**: EMAs de 12 y 26, señal de 9 e histograma. Los primeros **26 puntos** son
+  `null` (la EMA lenta no se ha asentado) y otros 9 para la señal: la gráfica lo pinta como
+  **hueco**, no como 0.
+- **Dos paneles en el mismo SVG**, compartiendo eje X: el dinero no se gasta en sincronizar
+  dos elementos. El panel inferior tiene **su escala**, **línea de cero**, **histograma**
+  (verde/rojo desde el cero) y las dos líneas (MACD y señal). Etiqueta
+  **«MACD (12, 26, 9) · valor»** (o `· VL` con el interruptor).
+- **Escala simétrica** alrededor de 0: con una escala normal el cero se pegaba al borde y el
+  indicador se veía aplastado.
+- **El MACD se calcula sobre la serie completa y luego se recorta** con el zoom. Si se
+  calculara sobre la ventana, el MACD de un día cambiaría según la ventana que estés
+  mirando. Verificado: MACD del mismo día en 1M y en Todo → **idéntico**.
+- **Barras solo si caben** (`iw/n ≥ 1,2`): con «Todo» eran 6.909 barras de 0,17 px,
+  invisibles y caras.
+- **Crosshair y tooltip** recorren los dos paneles; el tooltip muestra MACD, señal e
+  histograma de esa fecha.
+- `cfg.indicador` es **opcional**: si no viene, `lineaConEventos` se comporta exactamente como
+  antes y las otras ocho gráficas no se enteran.
+
+### Marcadores de compras, ventas y dividendos
+
+- **`motor.py` emite `p["eventos"]`** con `{fecha, tipo, importe}` de las compras, ventas y
+  dividendos de cada producto (45 de 48 lo traen).
+- En la gráfica: **triángulo verde hacia arriba** (compra), **triángulo rojo hacia abajo**
+  (venta) y **rombo** (dividendo). Los círculos de aportaciones se mantienen como respaldo si
+  el motor no trae eventos.
+- **Tooltip** al pasar: fecha, valor y el movimiento — «Compra: 976,00 €», «Dividendo:
+  13,34 €», «Venta: 403,66 €». Sin importes al lado: Rumbo es más compacto que PP.
+- Con zoom, los marcadores **se recortan a la ventana** (1M muestra los del mes).
+
+### De paso
+
+- **Test del formato de versión**: exigía `Vx.yy` en dos comprobaciones y V1.18.1 las
+  incumplía. Ahora admite un tercer número (`V1.19`, `V1.18.1`).
+
+### Verificación
+
+- **319 tests** verdes.
+- Navegador: Airbus (compra + dividendo + venta) con **las tres formas**; tooltip en cada
+  una; 1M deja solo el marcador del mes; **0 errores de consola**; las otras pestañas pintan
+  sus gráficas igual (Patrimonio 5 SVG, El mes 6, Rendimiento 8).
+- **`p["eventos"]`** en 45 de 48 productos, con ventas y dividendos reales.
+
+### Pendiente
+
+- **Líneas de trimestre** (T1 2026, T2 2026…): no entraron en esta sesión.
+
+---
+
 ## V1.18.1 — 3 de diciembre de 2026
 
 **No se podía guardar un cambio de divisa escrito con coma decimal.** El formulario mostraba

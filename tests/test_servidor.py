@@ -937,14 +937,15 @@ def test_api_al_crear_una_cuenta_se_le_crea_su_producto_de_efectivo(cliente, mon
 
 def test_app_version_tiene_el_formato_acordado():
     """La versión vive en un solo sitio (app/VERSION) y en formato V<mayor>.<menor>
-    con DOS dígitos en la menor: V1.00, V1.01, … V1.99, V2.00."""
+    con DOS dígitos en la menor: V1.00, V1.01, … V1.99, V2.00. Se admite un tercer
+    número para los arreglos sobre una versión ya publicada (V1.18.1)."""
     import re
     with open(os.path.join(s.RAIZ, "app", "VERSION"), encoding="utf-8") as f:
         version = f.read().strip()
-    assert re.fullmatch(r"\d+\.\d{2}", version), version
+    assert re.fullmatch(r"\d+\.\d{2}(\.\d+)?", version), version
     etiqueta = s.version_etiqueta()
     assert etiqueta == "V" + version
-    assert re.fullmatch(r"V\d+\.\d{2}", etiqueta), etiqueta
+    assert re.fullmatch(r"V\d+\.\d{2}(\.\d+)?", etiqueta), etiqueta
 
 
 def test_el_comparador_de_versiones_ordena_bien(cliente):
