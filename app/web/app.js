@@ -2164,8 +2164,19 @@
     const mm = G.macd(serieMacd, 12, 26, 9);
     const i0Macd = desdeIdxDe(rangoFondo);
     const corte = a => (a || []).slice(i0Macd);
+    // Cruces de MACD sobre la señal: C cuando el histograma pasa de ≤0 a >0 (impulso
+    // alcista) y V al revés. Se calculan sobre la serie completa y se filtran por la
+    // ventana, como el propio MACD: un cruce es el mismo mire por donde mire.
+    const cruces = [];
+    for (let i = 1; i < mm.hist.length; i++) {
+      const a = mm.hist[i - 1], c = mm.hist[i];
+      if (a == null || c == null) continue;
+      if (a <= 0 && c > 0) cruces.push({ i, tipo: "C", valor: mm.macd[i] });
+      else if (a >= 0 && c < 0) cruces.push({ i, tipo: "V", valor: mm.macd[i] });
+    }
     const indicador = serieMacd.length
       ? { nombre: "MACD (12, 26, 9) · " + (verVL ? "VL" : "valor"),
+          cruces: cruces.filter(c => c.i >= i0Macd).map(c => ({ i: c.i - i0Macd, tipo: c.tipo, valor: c.valor })),
           series: [
             { nombre: "MACD", valores: corte(mm.macd), color: G.css("--s1") },
             { nombre: "Señal", valores: corte(mm.senal), color: G.css("--s3") },

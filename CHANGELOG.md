@@ -15,6 +15,42 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V1.20 — 3 de diciembre de 2026
+
+**El MACD se explica solo: el histograma se documenta en el tooltip y los cruces de la señal
+se marcan con una C o una V.**
+
+- **C y V en el panel del MACD**: **C** (verde) cuando la línea MACD cruza **por encima** de
+  la señal —el histograma pasa de ≤0 a >0, impulso alcista— y **V** (roja) cuando cruza **por
+  debajo** —histograma de ≥0 a <0, impulso bajista—. Se dibujan en el punto del cruce, sobre
+  la línea.
+- **Se marcan todos los cruces** (sin filtro). En un año de un producto volátil salen ~36; si
+  molestan, el filtro siguiente sería «solo cruces por encima de cero para C y por debajo
+  para V», que descarta el ruido del mercado lateral.
+- **Los cruces se calculan sobre la serie completa y se recortan a la ventana**, igual que el
+  MACD: el mismo cruce no aparece ni desaparece según el zoom.
+- **El tooltip explica el histograma**: «Histograma: MACD − Señal. Verde = impulso alcista,
+  rojo = bajista.» Y avisa de lo importante: **«El MACD es rezagado: en un mercado lateral da
+  señales falsas.»**
+
+### Cómo se lee (para la ayuda)
+
+- **Histograma = MACD − Señal.** Barras verdes: el MACD va por encima de la señal → impulso
+  alcista. Rojas: por debajo → impulso bajista.
+- **Barras que crecen** = aceleración del movimiento; **que se encogen** = frenazo, aunque el
+  signo siga igual.
+- **Cruzar el cero** (C o V) es un posible cambio de tendencia, no una orden: llega tarde por
+  construcción y en un mercado lateral se cruza continuamente. Se combina con otras señales.
+
+### Verificación
+
+- **319 tests** verdes · `node --check` OK · 0 errores de consola.
+- Navegador: 1A con **18 C y 18 V**, «Todo» con **29 C y 28 V**; zoom recorta; tooltip con la
+  nota del histograma; **MACD del mismo día sigue siendo idéntico** entre ventana y serie
+  completa.
+
+---
+
 ## V1.19 — 3 de diciembre de 2026
 
 **La gráfica de un producto se parece a la de Portfolio Performance, en versión Rumbo.**

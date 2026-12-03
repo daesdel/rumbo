@@ -421,6 +421,13 @@
                                        "stroke-linejoin": "round", class: "macdLinea" }));
         }
       });
+      // C / V en los cruces de MACD sobre la señal.
+      (ind.cruces || []).forEach(c => {
+        if (c.i < 0 || c.i >= n || c.valor == null) return;
+        svg.appendChild(txt(x(c.i), yI(c.valor) + (c.tipo === "C" ? -7 : 14), c.tipo,
+                            "cruce " + (c.tipo === "C" ? "cruceC" : "cruceV"),
+                            { "text-anchor": "middle" }));
+      });
       svg.appendChild(txt(P.l + 2, yI0 + 12, ind.nombre, "indEtiqueta"));
     }
 
@@ -459,6 +466,8 @@
           filas += `<tr><td><i class="raya" style="background:${s.color}"></i>${escapar(s.nombre)}</td><td>${v.toFixed(3)}</td></tr>`;
         });
         if (filas) extra += `<table class="ttInd">${filas}</table>`;
+        extra += `<div class="ttNota">Histograma: MACD − Señal. Verde = impulso alcista,`
+          + ` rojo = bajista. El MACD es rezagado: en un mercado lateral da señales falsas.</div>`;
       }
       if (cfg.overlay && cfg.overlay.valores[i] != null)
         extra += `<table><tr><td><i class="raya"></i>${escapar(cfg.overlay.nombre)}</td><td>${fmtEur(cfg.overlay.valores[i])}</td></tr></table>`;
