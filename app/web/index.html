@@ -256,6 +256,11 @@ body.sinDatos .filtrosGlobales{display:none}
 .mesT .e{color:var(--tinta3);font-size:11.5px;text-transform:uppercase;letter-spacing:.07em;font-weight:600}
 .mesT .v{font-size:26px;font-weight:680;letter-spacing:-.025em;margin-top:7px;font-variant-numeric:tabular-nums}
 .mesT .n{color:var(--tinta3);font-size:12px;margin-top:4px}
+button.mesT{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;
+  transition:border-color .15s,transform .15s}
+button.mesT:hover{border-color:var(--tinta3)}
+button.mesT:active{transform:scale(.995)}
+button.mesT:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
 
 /* ============================ exposicion ============================ */
 .expo{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:24px}
@@ -1086,6 +1091,13 @@ html.solo-lectura #btnMovCsv { display:none !important; }
 </div>
 
 <dialog class="modal" id="modal"></dialog>
+<dialog class="modal ancho" id="modalPeriodo" aria-labelledby="mpTitulo">
+  <div class="mForm">
+    <header><h2 id="mpTitulo"></h2><button class="x" id="mpCierra" aria-label="Cerrar">✕</button></header>
+    <p class="subt" id="mpSub" style="margin:0 26px 10px"></p>
+    <div class="tablaEnv" style="margin:0 26px 22px"><table class="dt" id="mpTabla"></table></div>
+  </div>
+</dialog>
 
 <script>
 /* Carga los scripts con un sello temporal para que, al recargar despues de

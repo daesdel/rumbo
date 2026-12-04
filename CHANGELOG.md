@@ -15,6 +15,54 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V1.22 — 4 de diciembre de 2026
+
+**Las dos tarjetas de Periodo llevan a su detalle.** «Lo pusiste tú» y «Lo que puso el
+mercado» ya no son cifras opacas: al pulsarlas se abre el desglose.
+
+### «Lo pusiste tú» → las aportaciones, una a una
+
+Tabla con **fecha, producto, cuenta, propietario e importe**, y el total al pie, que sale
+**exactamente** igual que la tarjeta:
+
+- Productos: una fila por flujo real (`p.flujos`), con `importe = −v`.
+- Cuentas de efectivo: una fila por salto de `serieAportado`, para que también aparezcan los
+  ingresos en cuenta (la tarjeta los suma).
+- Se ven los **negativos** (una venta resta): en la ventana de 7 días aparece `AIRBUS SE ·
+  −403,66 €` y el total sigue cuadrando.
+
+### «Lo puso el mercado» → quién puso qué
+
+Tabla **producto | contribución € | % del total**, ordenada de mayor a menor, con el **% sobre
+el total** de la revaloración («de cada 100 € de ganancia, cuánto pone cada uno»):
+
+- El total del pie es **exactamente** el de la tarjeta.
+- Si el total es 0, el % sale «—» (no se divide por cero).
+- Los **porcentajes negativos son normales**: con un total de −1.601,97 €, el producto que más
+  subió (+272,90 €) pesa un **−17,04 %**.
+
+### Detalles
+
+- Las tarjetas son ahora `<button>` con `cursor:pointer`, foco visible y `aria-label`.
+- **Modal propio `#modalPeriodo`**, no el `#modal` de Mis datos: compartirlo era pedir un
+  choque al cambiar de pestaña. Se cierra con la ✕, con un clic fuera o con Escape.
+- **Se recalcula al pulsar**, con el rango y la lista de ese momento: sigue el **periodo**, el
+  **propietario** y la **moneda** que estés mirando.
+- **Sin datos** → «Sin datos en este periodo.», no una tabla vacía.
+
+### Verificación
+
+- **319 tests** verdes · `node --check` OK · **0 errores de consola**.
+- Total período → tarjetas 426,39 / −1.601,97 y los modales dan **426,39** y **−1.601,97**.
+- **David**: 172,62 / −1.449,22 → modales idénticos. **Gina**: 253,77 / −152,75 → idénticos.
+- **Moneda en USD**: −400,16 / −1.057,30 → modal −1.057,30. **En EUR**: 826,55 / −544,67 →
+  modal −544,67.
+- **Ventana de 7 días**: aportaciones 6,82 € (3 filas) y mercado +269,93 € (con el total
+  cuadrando).
+- **Un solo día sin aportaciones**: «Sin datos en este periodo.»
+
+---
+
 ## V1.21 — 4 de diciembre de 2026
 
 **Las pastillas del hero llevan a algún sitio y los avisos dejan de ocupar el fondo.**

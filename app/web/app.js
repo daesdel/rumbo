@@ -1814,6 +1814,106 @@
     return { filas, inicio, fin, aportado, nuevo, mercado: fin - inicio - aportado - nuevo };
   }
 
+  const nombreCuenta = id => {
+    const c = (D.cuentas || []).find(x => x.id === id);
+    return c ? (c.nombre || c.id) : (id || "—");
+  };
+  const nombreProp = id => {
+    const pr = (D.propietarios || []).find(x => x.id === id);
+    if (pr) return pr.nombre;
+    return id ? id.charAt(0).toUpperCase() + id.slice(1) : "—";
+  };
+
+  /** Las aportaciones una a una del periodo, para el detalle de «Lo pusiste tú».
+      Misma aritmética que `aportadoRango`: flujos en los productos y saltos de
+      `serieAportado` en las cuentas de efectivo, para que el total cuadre. */
+  function filasAportado(lista, iAntes, iFin) {
+    const out = [];
+    lista.forEach(p => {
+      const nm = p.corto || p.nombre;
+      const base = { producto: nm, cuenta: p.cuenta, propietario: p.propietario };
+      if (p.tipoClave === "efectivo") {
+        const sa = p.serieAportado || [];
+        if (sa[iFin] == null) return;                 // igual que aportadoRango: 0
+        for (let i = Math.max(0, iAntes + 1); i <= iFin; i++) {
+          const a1 = sa[i];
+          if (a1 == null) continue;
+          const a0 = i > 0 && sa[i - 1] != null ? sa[i - 1] : 0;
+          const d = a1 - a0;
+          if (Math.abs(d) < 0.005) continue;
+          out.push({ ...base, fecha: D.fechas[i], importe: d });
+        }
+      } else {
+        (p.flujos || []).forEach(([f, v]) => {
+          const i = idxFecha(f);
+          if (i > iAntes && i <= iFin) out.push({ ...base, fecha: f, importe: -v });
+        });
+      }
+    });
+    out.sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0));
+    return out;
+  }
+
+  function abreModalPeriodo(titulo, sub, tabla) {
+    const d = $("#modalPeriodo");
+    if (!d) return;
+    $("#mpTitulo").textContent = titulo;
+    $("#mpSub").innerHTML = sub;
+    $("#mpTabla").innerHTML = tabla;
+    if (!d.open) d.showModal();
+  }
+  function cierraModalPeriodo() {
+    const d = $("#modalPeriodo");
+    if (d && d.open) d.close();
+  }
+  const SIN_DATOS = `<tbody><tr><td colspan="9" class="vacio">Sin datos en este periodo.</td></tr></tbody>`;
+
+  /** Detalle de «Lo pusiste tú»: fecha, producto, cuenta, propietario e importe. */
+  function detalleAportado(T, lista, iAntes, iFin) {
+    const filas = filasAportado(lista, iAntes, iFin);
+    const total = filas.reduce((s, f) => s + f.importe, 0);
+    if (!filas.length) {
+      return abreModalPeriodo("Lo que pusiste tú", "Aportaciones en el periodo", SIN_DATOS);
+    }
+    abreModalPeriodo("Lo que pusiste tú",
+      `${filas.length} ${filas.length === 1 ? "movimiento" : "movimientos"} · `
+      + `total <b>${G.fmtEur(total)}</b>`,
+      `<thead><tr><th>Fecha</th><th>Producto</th><th>Cuenta</th><th>Propietario</th>
+        <th style="text-align:right">Importe</th></tr></thead><tbody>
+       ${filas.map(f => `<tr>
+          <td>${G.fmtFecha(f.fecha)}</td>
+          <td>${esc(f.producto)}</td>
+          <td>${esc(nombreCuenta(f.cuenta))}</td>
+          <td>${esc(nombreProp(f.propietario))}</td>
+          <td style="text-align:right" class="${f.importe >= 0 ? "pos" : "neg"}">${G.fmtEurSigno(f.importe)}</td>
+        </tr>`).join("")}
+       </tbody><tfoot><tr><td colspan="4"><b>Total</b></td>
+         <td style="text-align:right"><b>${G.fmtEur(total)}</b></td></tr></tfoot>`);
+  }
+
+  /** Detalle de «Lo puso el mercado»: contribución de cada producto al resultado. */
+  function detalleMercado(T) {
+    const filas = T.filas.filter(f => Math.abs(f.mercado) > 0.005)
+      .sort((a, b) => b.mercado - a.mercado);
+    if (!filas.length) {
+      return abreModalPeriodo("Lo que puso el mercado", "Revalorización en el periodo", SIN_DATOS);
+    }
+    const tot = T.mercado;
+    const pct = v => (Math.abs(tot) < 0.005 ? "—" : G.fmtPctSigno(v / tot));
+    abreModalPeriodo("Lo que puso el mercado",
+      `Revalorización de <b>${G.fmtEurSigno(tot)}</b> · de cada 100 € de ganancia, cuánto pone cada uno`,
+      `<thead><tr><th>Producto</th><th style="text-align:right">Contribución</th>
+        <th style="text-align:right">% del total</th></tr></thead><tbody>
+       ${filas.map(f => `<tr>
+          <td><i class="pt" style="background:${color(f.p)}"></i>${esc(f.p.corto || f.p.nombre)}</td>
+          <td style="text-align:right" class="${f.mercado >= 0 ? "pos" : "neg"}">${G.fmtEurSigno(f.mercado)}</td>
+          <td style="text-align:right" class="${f.mercado >= 0 ? "pos" : "neg"}">${pct(f.mercado)}</td>
+        </tr>`).join("")}
+       </tbody><tfoot><tr><td><b>Total</b></td>
+         <td style="text-align:right" class="${tot >= 0 ? "pos" : "neg"}"><b>${G.fmtEurSigno(tot)}</b></td>
+         <td style="text-align:right"><b>${Math.abs(tot) < 0.005 ? "—" : "100 %"}</b></td></tr></tfoot>`);
+  }
+
   function pintaPeriodo() {
     const sel = $("#perSel");
     if (!sel) return;
@@ -1910,17 +2010,33 @@
     $("#perSub").innerHTML = trozos.join('<span style="color:var(--tinta3)">·</span>');
 
     const tarjetas = [
-      { e: "Lo pusiste tú", v: G.fmtEur(T.aportado), n: "aportaciones en el periodo", c: G.css("--s1") },
+      { e: "Lo pusiste tú", v: G.fmtEur(T.aportado), n: "aportaciones en el periodo",
+        c: G.css("--s1"), det: "aporta" },
       { e: "Lo puso el mercado", v: G.fmtEurSigno(T.mercado), n: "revalorización, sin tocar nada",
-        c: G.css("--s3"), cl: T.mercado >= 0 ? "pos" : "neg" },
+        c: G.css("--s3"), cl: T.mercado >= 0 ? "pos" : "neg", det: "mercado" },
     ];
     if (T.nuevo) tarjetas.push({
       e: "Nuevo en el panel", v: G.fmtEur(T.nuevo),
       n: "no es dinero nuevo: es que empiezas a seguirlo", c: G.css("--s7"),
     });
-    $("#perTarjetas").innerHTML = tarjetas.map(t =>
-      `<div class="mesT" style="--c:${t.c}"><span class="barra"></span>
-       <div class="e">${t.e}</div><div class="v ${t.cl || ""}">${t.v}</div><div class="n">${t.n}</div></div>`).join("");
+    $("#perTarjetas").innerHTML = tarjetas.map(t => t.det
+      ? `<button class="mesT" data-det="${t.det}" style="--c:${t.c}"
+           aria-label="${esc(t.e)}: ver el detalle del periodo">
+           <span class="barra"></span>
+           <div class="e">${t.e}</div><div class="v ${t.cl || ""}">${t.v}</div>
+           <div class="n">${t.n} · <u>ver detalle</u></div></button>`
+      : `<div class="mesT" style="--c:${t.c}"><span class="barra"></span>
+         <div class="e">${t.e}</div><div class="v ${t.cl || ""}">${t.v}</div><div class="n">${t.n}</div></div>`
+    ).join("");
+    // El detalle se calcula al pulsar, con el rango y la lista de ESE momento: así
+    // sigue el periodo, el propietario y la moneda que estés mirando.
+    $("#perTarjetas").querySelectorAll("button.mesT").forEach(b => {
+      b.onclick = () => {
+        const { iAntes: ia, iFin: ifi } = indicesPeriodo();
+        if (b.dataset.det === "aporta") detalleAportado(T, lista, ia, ifi);
+        else detalleMercado(T);
+      };
+    });
 
     const hayNuevo = T.filas.some(x => x.nuevo);
     const colNuevo = hayNuevo ? "<th>Entra al panel</th>" : "";
@@ -2794,6 +2910,12 @@
     setTimeout(pintarTab, 60);
   };
   document.querySelectorAll("#tabs button").forEach(b => { b.onclick = () => irA(b.dataset.tab); });
+  const mp = $("#modalPeriodo");
+  if (mp) {
+    $("#mpCierra").onclick = cierraModalPeriodo;
+    // Clic fuera (en el backdrop) cierra, como en el resto de diálogos.
+    mp.addEventListener("click", e => { if (e.target === mp) cierraModalPeriodo(); });
+  }
   $("#mesSel").onchange = e => { estado.mes = +e.target.value; pintaMes(); };
   $("#mesPrev").onclick = () => { estado.mes = Math.max(0, estado.mes - 1); pintaMes(); };
   $("#mesNext").onclick = () => { estado.mes = Math.min(D.resumenMensual.length - 1, estado.mes + 1); pintaMes(); };
