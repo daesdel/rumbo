@@ -15,6 +15,52 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V1.23 — 4 de diciembre de 2026
+
+**Las cuentas enseñan cómo queda el saldo después de cada movimiento**, para poder cuadrar
+contra el extracto del banco sin hacer cuentas a mano.
+
+### Columna «Saldo» en la ficha de cuenta
+
+- Sitúa el saldo de la cuenta **después de cada movimiento**, a la derecha del «Dinero» que ya
+  había.
+- **Anclado a la valoración del día**: para cada día con movimientos, se parte del saldo de la
+  serie (`fin − suma de los efectos del día`) y se reparte hacia atrás. Así **el último
+  movimiento del día queda exactamente igual que el saldo de la tabla de arriba**, sin
+  necesidad de saber con cuánto empezó la cuenta y sin pisar los saldos anotados a mano.
+- Dentro de un día manda **el orden en que se anotaron** (el depósito antes de la compra que lo
+  gasta). Invertirlo daba compras anteriores al dinero que las paga.
+- Solo en la ficha de cuenta: en la lista general de Mis datos se mezclan monedas y un saldo
+  por fila sería ambiguo.
+
+### Bug de fondo que salió al hacerlo: el cambio de divisa no movía dinero
+
+`EFECTO` (el mapa del editor que dice qué signo tiene cada tipo de movimiento) **no tenía
+`cambio_divisa`**, así que un cambio de divisa salía como **«—»** en la columna «Dinero» de la
+ficha —en las **dos** cuentas— y no movía el saldo de ninguna. Venía de V1.14: la lista de
+movimientos nunca lo contó.
+
+- Se añade `cambio_divisa: [-1, 1]` a `EFECTO`.
+- Y `importeEn` aprende a elegir el importe correcto: **`importeSalida`** en la moneda que sale y
+  **`importeEntrada`** en la que entra, sin convertir (convertir el de la otra cuenta daría una
+  cifra que no se movió).
+
+### Verificación
+
+- **319 tests** verdes · `node --check` OK · **0 errores de consola**.
+- Cuenta inventada para la prueba: **depósito 100 € → saldo 100** · **retirada 50 € → 50** ·
+  **interés 10 € → 60** = la valoración de ese día.
+- **FREEDOM EURO** (valoración 03/12 = 862,41): venta +403,66 → 463,66 · transferencia
+  +104,63 → 568,29 · tres cambios de divisa +95 / +95 / +104,12 → **862,41** = la valoración.
+  02/12: retirada −50 → 50 · intereses +10 → **60** = la valoración.
+- **FREEDOM DOLAR** (valoración 03/12 = −313,17 USD): transferencia −113,17 → 0 · cambios
+  −100 / −100 / −113,17 → **−313,17** = la valoración. El saldo negativo es real y coincide
+  con el aviso de la cartera.
+- **El último movimiento de cada día coincide con la valoración de ese día en los cuatro días
+  comprobados.**
+
+---
+
 ## V1.22 — 4 de diciembre de 2026
 
 **Las dos tarjetas de Periodo llevan a su detalle.** «Lo pusiste tú» y «Lo que puso el

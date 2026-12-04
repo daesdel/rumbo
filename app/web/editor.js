@@ -680,8 +680,34 @@
         <td class="acc"><button data-acc="editarValor" data-id="${esc(v.id)}">Editar</button>
           <button data-acc="replicarValor" data-id="${esc(v.id)}">Replicar</button>
           <button data-acc="borrarValor" data-id="${esc(v.id)}">Borrar</button></td></tr>`).join("");
+    // Saldo tras cada movimiento, anclado a la valoración de su día: el último del
+    // día queda EXACTAMENTE igual que el saldo de la tabla de arriba. Se reparte
+    // hacia atrás, así no hace falta saber con cuánto empezó la cuenta ni se pisa
+    // con los saldos anotados a mano.
+    const valorDelDia = {};
+    vals.forEach(v => { valorDelDia[v.fecha] = v.valor; });
+    const saldoTras = {};
+    const porDia = {};
+    ms.forEach(m => { (porDia[m.fecha] = porDia[m.fecha] || []).push(m); });
+    Object.keys(porDia).sort().forEach(f => {
+      const dia = porDia[f];
+      const suma = dia.reduce((s, m) => s + (enCuenta(m, c.id, mon) || 0), 0);
+      const fin = valorDelDia[f];
+      if (fin == null) { dia.forEach(m => { saldoTras[m.id] = null; }); return; }
+      let saldo = fin - suma;                  // con cuánto empezó el día
+      // Dentro de un día manda el orden en que se anotaron (el depósito antes de la
+      // compra): así el ÚLTIMO de ese día queda igual que la valoración, que es la
+      // comprobación contra el extracto. Invertirlos daba compras anteriores al
+      // dinero que las paga.
+      dia.forEach(m => {
+        saldo += (enCuenta(m, c.id, mon) || 0);
+        saldoTras[m.id] = Math.round(saldo * 100) / 100;
+      });
+    });
+
     const filasMovs = ms.map(m => {
       const x = enCuenta(m, c.id, mon);
+      const sal = saldoTras[m.id];
       const otro = m.cuenta === c.id ? m.contrapartida : m.cuenta;
       const o = otro ? cuentaDe(otro) : null;
       return `<tr><td>${fecha(m.fecha)}</td>
@@ -690,6 +716,8 @@
         <td style="text-align:left" class="subt">${o ? esc(o.nombre) : "—"}</td>
         <td class="${x == null ? "" : x > 0 ? "pos" : "neg"}">${x == null
           ? "—" : `${x > 0 ? "+" : "−"}${num(Math.abs(x), 2)} ${esc(mon)}`}</td>
+        <td class="${sal == null ? "subt" : sal < 0 ? "neg" : ""}">${sal == null
+          ? "—" : num(sal, 2) + " " + esc(mon)}</td>
         <td class="acc"><button data-acc="editarMov" data-id="${esc(m.id)}">Editar</button>
           <button data-acc="borrarMov" data-id="${esc(m.id)}">Borrar</button></td></tr>`;
     }).join("");
@@ -729,7 +757,8 @@
           ${filasMovs ? `<div class="tablaEnv alto"><table class="dt"><thead><tr><th>Fecha</th>
             <th style="text-align:left">Tipo</th><th style="text-align:left">Producto</th>
             <th style="text-align:left">Otra cuenta</th>
-            <th title="Lo que este movimiento mueve en ESTA cuenta: con «+» entra, con «−» sale; «—» es que no toca su dinero (por ejemplo, una compra pagada desde otra cuenta).">Dinero</th><th></th></tr></thead>
+            <th title="Lo que este movimiento mueve en ESTA cuenta: con «+» entra, con «−» sale; «—» es que no toca su dinero (por ejemplo, una compra pagada desde otra cuenta).">Dinero</th>
+            <th title="Cómo queda el saldo de la cuenta DESPUÉS de este movimiento. Cuadra con el saldo de ese mismo día en la tabla de arriba.">Saldo</th><th></th></tr></thead>
             <tbody>${filasMovs}</tbody></table></div>`
             : '<p class="subt">Ningún movimiento anotado todavía en esta cuenta.</p>'}</section>
       </div>`;
@@ -1451,7 +1480,11 @@
   // qué movimientos entran (+1) y cuáles salen (−1) según la cuenta que se mire.
   const EFECTO = { dividendo: [1, 0], interes: [1, 0], deposito: [1, -1],
                    retirada: [-1, 1], transferencia: [-1, 1], traspaso: [-1, 1],
-                   comision: [-1, 0], impuesto: [-1, 0] };
+                   comision: [-1, 0], impuesto: [-1, 0],
+                   // Sale de la cuenta origen y entra en la de destino (V1.14). Faltaba
+                   // aquí, así que la lista de movimientos lo enseñaba como «—» y el
+                   // saldo de las dos cuentas no se movía al leerlo en el editor.
+                   cambio_divisa: [-1, 1] };
   // Una compra o una venta mueve UNA sola cuenta: la contrapartida si la hay (es
   // la que desembolsa o cobra), si no, la propia cuenta.
   const EFECTO_CV = { compra: -1, venta: 1 };
@@ -1465,6 +1498,16 @@
   /** El importe del movimiento en la moneda de la cuenta; null si haría falta un
       cambio de divisa que no tenemos (no se inventa ninguna cifra). */
   const importeEn = (m, mon) => {
+    // Un cambio de divisa tiene DOS importes, uno por moneda: el que sale y el que
+    // entra. Se elige por la moneda que se está mirando; convertir el de la otra
+    // cuenta daría una cifra que no es la que se movió.
+    if (m.tipo === "cambio_divisa") {
+      if ((m.monedaSalida || "EUR").toUpperCase() === mon)
+        return m.importeSalida != null ? +m.importeSalida : null;
+      if ((m.monedaEntrada || "EUR").toUpperCase() === mon)
+        return m.importeEntrada != null ? +m.importeEntrada : null;
+      return null;
+    }
     if ((m.monedaOriginal || "EUR").toUpperCase() === mon && m.importeOriginal != null) {
       return +m.importeOriginal;
     }
