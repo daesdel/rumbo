@@ -739,6 +739,15 @@ html.solo-lectura #btnMovCsv { display:none !important; }
 .panelAvisos{margin:0 0 16px}
 .panelAvisos .avisos{margin-top:0}
 .panelAvisos .av{animation:aparece .18s ease-out}
+/* ============================ cuentas por entidad ============================ */
+.gEnt{cursor:pointer}
+.gEnt:hover td{background:var(--sup2)}
+.gEnt .nom{font-weight:700}
+.gEnt .flecha{display:inline-block;width:14px;color:var(--tinta3)}
+.cuentaMini{color:var(--tinta3);font-size:12px}
+.resumenBroker td{font-variant-numeric:tabular-nums}
+.resumenBroker tr.act td{background:var(--sup2)}
+.resumenBroker tr{cursor:pointer}
 </style>
 </head>
 <body>
@@ -761,6 +770,7 @@ html.solo-lectura #btnMovCsv { display:none !important; }
       <button data-tab="periodo" role="tab" aria-selected="false">Periodo</button>
       <button data-tab="fondos" role="tab" aria-selected="false">Productos</button>
       <button data-tab="rendimiento" role="tab" aria-selected="false">Rendimiento</button>
+      <button data-tab="cuentas" role="tab" aria-selected="false">Cuentas</button>
       <button data-tab="datos" role="tab" aria-selected="false">Mis datos</button>
       <button data-tab="ayuda" role="tab" aria-selected="false">Ayuda</button>
     </nav>
@@ -1009,6 +1019,7 @@ html.solo-lectura #btnMovCsv { display:none !important; }
   <div id="rentas"></div>
 </div>
 
+<div class="panel" id="tab-cuentas" role="tabpanel" hidden><div id="cuentasPanel"></div></div>
 <div class="panel" id="tab-datos" role="tabpanel" hidden><div id="editor"></div></div>
 
 <div class="panel" id="tab-ayuda" role="tabpanel" hidden>

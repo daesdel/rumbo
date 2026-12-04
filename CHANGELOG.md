@@ -15,6 +15,54 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V1.25 — 4 de diciembre de 2026
+
+**Pestaña «Cuentas»: cuánto tienes en cada broker, de un vistazo.**
+
+Nueva pestaña principal entre Rendimiento y Mis datos. Arriba, el reparto por entidad;
+debajo, las cuentas agrupadas.
+
+### Resumen por broker
+
+| Entidad | Efectivo | Inversión | Total | Cuentas |
+|---|---|---|---|---|
+| Trade Republic | 26.886,09 € | 4.471,93 € | **31.358,02 €** | 1 |
+| Revolut | 0,00 € | 21.219,30 € | **21.219,30 €** | 7 |
+| … | | | | |
+
+- Ordenado por total, con la fila de **Total** al pie.
+- **El efectivo sale de `D.otrosActivos`** (el motor lo separa de `D.productos`) y la
+  **inversión** de `D.productos`, agrupada por la `entidad` que el producto hereda de su
+  cuenta. **El vínculo producto → broker es por la cuenta.**
+- Los productos **sin cuenta** van a su propio grupo, para que no se pierda nada.
+- **Cuadre verificado**: efectivo (28.259,89) + inversión (45.207,33) = **73.467,22 €**, que es
+  exactamente el patrimonio del hero.
+
+### Cuentas agrupadas
+
+- Una **cabecera por entidad** con su número de cuentas y su total, y debajo sus cuentas con
+  **Nombre · Tipo · Moneda · Saldo · Propietario · Abrir ficha**.
+- **Clic en una entidad** (en el resumen o en la cabecera) → se queda solo con ese broker;
+  segundo clic, o «Ver todas», lo quita.
+- **«Abrir ficha»** → `irA("datos")` + `Editor.verCuenta(id)`: la misma ficha de
+  Mis datos → Cuentas, sin duplicar código.
+- **Filtros de propietario y moneda** con el mismo criterio que el resto de la app
+  (`cuentasFiltradas()`: exactos, «compartido» no entra al filtrar por una persona). La nota
+  al pie lo dice.
+
+### Verificación
+
+- **319 tests** verdes · `node --check` OK · **0 errores de consola**.
+- **El total cuadra al céntimo con el patrimonio** (73.467,22 = 73.467,22).
+- Clic en el resumen → 1 grupo y 1 fila; segundo clic → 6 grupos; clic en la cabecera de
+  Revolut → 7 filas.
+- «Abrir ficha» de TRADE REPUBLIC → pestaña Mis datos con `h2` TRADE REPUBLIC.
+- **David** 68.605,09 + **Gina** 4.862,14 = 73.467,23 (un céntimo de redondeo). **USD**:
+  18.329,08 (solo las cuentas y productos en dólares, con el efectivo negativo de FREEDOM
+  DOLAR).
+
+---
+
 ## V1.24 — 4 de diciembre de 2026
 
 **La columna «Saldo» llega también a Mis datos → Movimientos**, pero solo cuando tiene

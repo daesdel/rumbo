@@ -647,6 +647,13 @@
   const visibles = () => TODOS().filter(p => !estado.ocultos.has(p.id));
   const filtrando = () => estado.ocultos.size > 0 || filtrosActivos();
   const buscaProd = id => TODOS().find(p => p.id === id);
+  // En un atributo hace falta escapar también las comillas: el nombre de una
+  // entidad viene de los datos y podría llevarlas.
+  const escAttr = s => esc(s == null ? "" : s).replace(/"/g, "&quot;");
+  const nombrePropietario = id => {
+    const pr = (D.propietarios || []).find(x => x.id === id);
+    return pr ? pr.nombre : (id ? id.charAt(0).toUpperCase() + id.slice(1) : "—");
+  };
   const cuentasFiltradas = () => (D.cuentas || []).filter(c =>
     (estado.mon === "global" || String(c.moneda || "EUR").toUpperCase() === estado.mon) &&
     (estado.prop === "total" || c.propietario === estado.prop));
@@ -2818,8 +2825,127 @@
     else if (estado.tab === "periodo") pintaPeriodo();
     else if (estado.tab === "fondos") pintaFondos();
     else if (estado.tab === "rendimiento") pintaRendimiento();
+    else if (estado.tab === "cuentas") pintaCuentas();
     else if (estado.tab === "datos" && window.Editor) window.Editor.mostrar();
   }
+  /** La pestaña Cuentas: resumen por broker arriba y las cuentas agrupadas por
+      entidad debajo. El vínculo producto → broker es por la cuenta: la cuenta es
+      la que sabe de qué entidad es. */
+  function pintaCuentas() {
+    const cont = $("#cuentasPanel");
+    if (!cont) return;
+    const cuentas = cuentasFiltradas();
+    const porId = {};
+    cuentas.forEach(c => { porId[c.id] = c; });
+    const prods = visibles();
+    // El efectivo NO está en D.productos: el motor lo saca aparte en D.otrosActivos
+    // (un «producto» por cuenta con saldo). Es justo lo que suma el patrimonio, así
+    // que se usa esta fuente y no otra, para que las cuentas cuadren al céntimo.
+    const efectivoDeCuenta = cid => {
+      const o = (D.otrosActivos || []).find(x => (x.id || x.cuenta) === cid);
+      return o && o.valor != null ? valorDe(o) : null;
+    };
+    const valorEditado = v => v == null ? 0 : v;   // valorDe ya viene en la moneda de visualización
+
+    // ---- agrupar ----
+    const grupos = new Map();      // entidad -> { efectivo, inversion, cuentas: [], sueltos: [] }
+    const grupo = ent => {
+      if (!grupos.has(ent)) grupos.set(ent, { efectivo: 0, inversion: 0, cuentas: [], sueltos: [] });
+      return grupos.get(ent);
+    };
+    cuentas.forEach(c => {
+      const g = grupo(c.entidad || "Sin entidad");
+      const v = efectivoDeCuenta(c.id);
+      g.cuentas.push({ c, saldo: v });
+      g.efectivo += valorEditado(v);
+    });
+    prods.forEach(p => {
+      if (p.tipoClave === "efectivo") return;      // el efectivo ya está en su cuenta
+      // `p.entidad` es la de su cuenta: lo pone el motor al vincularlos.
+      const ent = p.entidad || (p.cuenta && porId[p.cuenta] ? (porId[p.cuenta].entidad || "Sin entidad") : null);
+      if (ent) grupo(ent).inversion += valorEditado(valorDe(p));
+      else grupo("Sin cuenta").sueltos.push(p);
+    });
+    const sinCuenta = (grupo("Sin cuenta").sueltos || []).reduce((s, p) => s + valorEditado(valorDe(p)), 0);
+    const filas = [...grupos.entries()]
+      .map(([ent, g]) => ({ ent, ...g, total: g.efectivo + g.inversion + g.sueltos.reduce((s, p) => s + valorEditado(valorDe(p)), 0) }))
+      .filter(f => f.total !== 0 || f.cuentas.length)
+      .sort((a, b) => b.total - a.total);
+    const total = filas.reduce((s, f) => s + f.total, 0);
+
+    const filtro = estado.filtroEntidad || null;
+    const marca = f => filtro === f.ent ? " act" : "";
+    const clicEnt = f => `data-ent="${escAttr(f.ent)}"`;
+
+    const resumen = `<section class="tarjeta"><header><h2>Por dónde tienes el dinero</h2>
+        <span class="subt">Efectivo y lo que está invertido en cada entidad. Pulsa una para ver solo sus cuentas.</span></header>
+      <div class="tablaEnv"><table class="dt resumenBroker"><thead><tr>
+        <th style="text-align:left">Entidad</th><th>Efectivo</th><th>Inversión</th>
+        <th>Total</th><th>Cuentas</th></tr></thead><tbody>
+        ${filas.map(f => `<tr class="${marca(f).trim()}" ${clicEnt(f)}>
+          <td style="text-align:left" class="nom">${filtro === f.ent ? "● " : ""}${esc(f.ent)}</td>
+          <td>${G.fmtEur(f.efectivo)}</td>
+          <td>${G.fmtEur(f.inversion + f.sueltos.reduce((s, p) => s + valorEditado(valorDe(p)), 0))}</td>
+          <td><b>${G.fmtEur(f.total)}</b></td>
+          <td>${f.cuentas.length || "—"}</td></tr>`).join("")}
+      </tbody><tfoot><tr><td style="text-align:left"><b>Total</b></td>
+        <td>${G.fmtEur(filas.reduce((s, f) => s + f.efectivo, 0))}</td>
+        <td>${G.fmtEur(filas.reduce((s, f) => s + f.inversion + f.sueltos.reduce((s2, p) => s2 + valorEditado(valorDe(p)), 0), 0))}</td>
+        <td><b>${G.fmtEur(total)}</b></td>
+        <td>${filas.reduce((s, f) => s + f.cuentas.length, 0)}</td></tr></tfoot></table></div>
+      <p class="nota" style="margin-top:10px">Efectivo + inversión de todos los brokers = el patrimonio que ves en
+      «Patrimonio». Las cuentas y los productos responden a los filtros de propietario y moneda de arriba
+      (con una persona elegida, «compartido» no entra, igual que en Mis datos).</p></section>`;
+
+    const visiblesFilas = filtro ? filas.filter(f => f.ent === filtro) : filas;
+    const detalle = `<section class="tarjeta"><header><h2>Cuentas por entidad</h2>
+        ${filtro ? `<button class="btn" id="btnQuitarEnt">Ver todas</button>` : ""}
+        <span class="subt">Pulsa una entidad para quedarte con ella; pulsa «Abrir ficha» para ir a su detalle.</span></header>
+      ${visiblesFilas.length ? `<div class="tablaEnv"><table class="dt"><thead><tr>
+        <th style="text-align:left">Cuenta</th><th style="text-align:left">Tipo</th>
+        <th>Moneda</th><th>Saldo</th><th style="text-align:left">Propietario</th><th></th>
+      </tr></thead><tbody>
+      ${visiblesFilas.map(f => `<tr class="gEnt" data-ent="${escAttr(f.ent)}"><td colspan="5">
+            <span class="flecha">${filtro === f.ent ? "▾" : "▸"}</span><span class="nom">${esc(f.ent)}</span>
+            <span class="cuentaMini"> · ${f.cuentas.length} ${f.cuentas.length === 1 ? "cuenta" : "cuentas"}${
+              f.sueltos.length ? ` · ${f.sueltos.length} producto${f.sueltos.length === 1 ? "" : "s"} sin cuenta` : ""}</span>
+          </td><td style="text-align:right"><b>${G.fmtEur(f.total)}</b></td></tr>
+          ${f.cuentas.map(({ c, saldo }) => `<tr>
+            <td style="text-align:left">${esc(c.nombre)}</td>
+            <td style="text-align:left" class="subt">${esc(c.tipo || "")}</td>
+            <td class="subt">${esc((c.moneda || "EUR").toUpperCase())}</td>
+            <td class="${saldo == null ? "subt" : saldo < 0 ? "neg" : ""}">${saldo == null
+              ? "sin saldo" : G.fmtEur(saldo)}</td>
+            <td style="text-align:left" class="subt">${esc(nombrePropietario(c.propietario))}</td>
+            <td class="acc"><button data-acc="fichaCuenta" data-id="${escAttr(c.id)}">Abrir ficha</button></td>
+          </tr>`).join("")}
+          ${f.sueltos.map(p => `<tr><td style="text-align:left" class="subt">· ${esc(p.corto || p.nombre)}</td>
+            <td style="text-align:left" class="subt">producto sin cuenta</td><td class="subt">—</td>
+            <td>${G.fmtEur(valorDe(p))}</td><td class="subt">${esc(nombrePropietario(p.propietario))}</td>
+            <td class="acc"></td></tr>`).join("")}`).join("")}
+      </tbody></table></div>` : '<p class="subt">No hay cuentas con estos filtros.</p>'}</section>`;
+
+    cont.innerHTML = resumen + detalle;
+    // clic en una entidad: filtra; segundo clic, quita el filtro
+    const alterna = ent => { estado.filtroEntidad = estado.filtroEntidad === ent ? null : ent; pintaCuentas(); };
+    cont.querySelectorAll("[data-ent]").forEach(el => {
+      el.onclick = e => {
+        if (e.target.closest('[data-acc="fichaCuenta"]')) return;
+        alterna(el.dataset.ent);
+      };
+    });
+    const quitar = $("#btnQuitarEnt");
+    if (quitar) quitar.onclick = () => { estado.filtroEntidad = null; pintaCuentas(); };
+    cont.querySelectorAll('[data-acc="fichaCuenta"]').forEach(b => {
+      b.onclick = e => {
+        e.stopPropagation();
+        const id = b.dataset.id;
+        irA("datos");
+        if (window.Editor) window.Editor.verCuenta(id);
+      };
+    });
+  }
+
   function pintar() { pintaComun(); pintarTab(); }
 
   /** Vuelve a leer datos.js y repinta el panel sin recargar la página: así el
