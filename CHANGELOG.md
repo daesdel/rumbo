@@ -15,6 +15,43 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V1.24 — 4 de diciembre de 2026
+
+**La columna «Saldo» llega también a Mis datos → Movimientos**, pero solo cuando tiene
+sentido: con **una cuenta** elegida en el filtro. Ahí hay una moneda y un saldo; con «todas las
+cuentas» se mezclarían monedas y la columna se oculta.
+
+### Regla
+
+- **Filtro con una cuenta** → columna «Saldo» al final (justo antes de los botones).
+- **Filtro en «todas las cuentas»** → la columna **no aparece** y la tabla queda como estaba.
+- **Cambio en tiempo real**: al elegir una cuenta la columna sale, al volver a «todas»
+  desaparece. Sin recargar (el `onchange` del filtro ya repintaba).
+
+### El cálculo
+
+El mismo de la ficha de cuenta, ahora en un único sitio (`saldosDeCuenta`) que usan las dos
+vistas: **anclado a la valoración del día** y repartido hacia atrás, de modo que **el último
+movimiento de cada día queda igual que el saldo de la cuenta ese día**.
+
+**Decisión sobre el filtro de producto**: el saldo se calcula con **todos** los movimientos de
+la cuenta, **no** solo con los del producto filtrado. El saldo es una propiedad de la cuenta,
+no del producto: si se calculara con el subconjunto, arrancaría de cero en cada producto y
+diría una cifra falsa. La nota al pie de la tabla lo explica.
+
+### Verificación
+
+- **319 tests** verdes · `node --check` OK · **0 errores de consola**.
+- **TRADE REPUBLIC**: intereses 44,67 → **26.886,09 EUR** (01/12), 46,08 → **26.841,42**
+  (01/11), dividendo 3,16 → 26.795,34 (15/10). **Idénticos a la ficha de la cuenta.**
+- **REVOLUT_EUROS**: depósito 200 → **200**, compra 200 → **0** (en ese orden), retirada 1,53 →
+  **0**, dividendo 1,53 → 1,53.
+- **Filtro a «todas»** → la columna desaparece. **Otra cuenta** → sus valores.
+  **Cuenta + producto** (TRADE + VINCI) → la columna sigue, con el saldo de la cuenta.
+- **Producto sin movimientos en esa cuenta** → mensaje, sin errores.
+
+---
+
 ## V1.23 — 4 de diciembre de 2026
 
 **Las cuentas enseñan cómo queda el saldo después de cada movimiento**, para poder cuadrar

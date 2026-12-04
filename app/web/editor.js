@@ -680,30 +680,9 @@
         <td class="acc"><button data-acc="editarValor" data-id="${esc(v.id)}">Editar</button>
           <button data-acc="replicarValor" data-id="${esc(v.id)}">Replicar</button>
           <button data-acc="borrarValor" data-id="${esc(v.id)}">Borrar</button></td></tr>`).join("");
-    // Saldo tras cada movimiento, anclado a la valoración de su día: el último del
-    // día queda EXACTAMENTE igual que el saldo de la tabla de arriba. Se reparte
-    // hacia atrás, así no hace falta saber con cuánto empezó la cuenta ni se pisa
-    // con los saldos anotados a mano.
-    const valorDelDia = {};
-    vals.forEach(v => { valorDelDia[v.fecha] = v.valor; });
-    const saldoTras = {};
-    const porDia = {};
-    ms.forEach(m => { (porDia[m.fecha] = porDia[m.fecha] || []).push(m); });
-    Object.keys(porDia).sort().forEach(f => {
-      const dia = porDia[f];
-      const suma = dia.reduce((s, m) => s + (enCuenta(m, c.id, mon) || 0), 0);
-      const fin = valorDelDia[f];
-      if (fin == null) { dia.forEach(m => { saldoTras[m.id] = null; }); return; }
-      let saldo = fin - suma;                  // con cuánto empezó el día
-      // Dentro de un día manda el orden en que se anotaron (el depósito antes de la
-      // compra): así el ÚLTIMO de ese día queda igual que la valoración, que es la
-      // comprobación contra el extracto. Invertirlos daba compras anteriores al
-      // dinero que las paga.
-      dia.forEach(m => {
-        saldo += (enCuenta(m, c.id, mon) || 0);
-        saldoTras[m.id] = Math.round(saldo * 100) / 100;
-      });
-    });
+    // Saldo tras cada movimiento: el último del día queda exactamente igual que el
+    // saldo de la tabla de arriba.
+    const saldoTras = saldosDeCuenta(c.id, mon);
 
     const filasMovs = ms.map(m => {
       const x = enCuenta(m, c.id, mon);
@@ -797,7 +776,43 @@
   }
 
   /* ---------------------------------------------- movimientos */
+  /** Saldo de la cuenta DESPUÉS de cada uno de sus movimientos, anclado a la
+      valoración de su día: el último del día queda igual que el saldo de la serie.
+      Devuelve { idMovimiento: saldo | null }. Se calcula con TODOS los movimientos
+      de la cuenta, no con los que estén filtrados: el saldo es de la cuenta.
+      Lo usan la ficha de cuenta y la lista de Movimientos cuando hay una sola. */
+  function saldosDeCuenta(cid, mon) {
+    const p = efectivoDe(cid);
+    const vals = p ? valsDe(p.id) : [];
+    const ms = movsDe(cid);
+    const valorDelDia = {};
+    vals.forEach(v => { valorDelDia[v.fecha] = v.valor; });
+    const saldoTras = {};
+    const porDia = {};
+    ms.forEach(m => { (porDia[m.fecha] = porDia[m.fecha] || []).push(m); });
+    Object.keys(porDia).sort().forEach(f => {
+      const dia = porDia[f];
+      const suma = dia.reduce((s, m) => s + (enCuenta(m, cid, mon) || 0), 0);
+      const fin = valorDelDia[f];
+      if (fin == null) { dia.forEach(m => { saldoTras[m.id] = null; }); return; }
+      let saldo = fin - suma;                 // con cuánto empezó el día
+      // Dentro de un día manda el orden en que se anotaron (el depósito antes de la
+      // compra): así el último de ese día queda igual que la valoración.
+      dia.forEach(m => {
+        saldo += (enCuenta(m, cid, mon) || 0);
+        saldoTras[m.id] = Math.round(saldo * 100) / 100;
+      });
+    });
+    return saldoTras;
+  }
+
   function vistaMovimientos() {
+    // El saldo solo tiene sentido con UNA cuenta elegida: una moneda y un saldo.
+    const cU = E.filtroCuenta !== "todos" ? cuentaDe(E.filtroCuenta) : null;
+    const monU = cU ? (cU.moneda || "EUR").toUpperCase() : "EUR";
+    // Se calcula con TODOS los movimientos de la cuenta: si se calculara con los del
+    // producto filtrado, el saldo arrancaría de cero en cada producto y mentiría.
+    const saldoTras = cU ? saldosDeCuenta(cU.id, monU) : null;
     const cotizables = E.cfg.productos.filter(p => !soloSaldo(p));
     const movs = E.cfg.movimientos
       .filter(m => E.filtro === "todos" || m.producto === E.filtro)
@@ -824,6 +839,9 @@
         <td class="subt">${original}</td>
         <td>${precio ? num(precio) + " €" : "—"}</td>
         <td class="nota" title="${esc(m.nota)}">${esc(m.nota || "")}</td>
+        ${cU ? `<td class="${saldoTras[m.id] == null ? "subt" : saldoTras[m.id] < 0 ? "neg" : ""}"
+          title="Saldo de ${esc(cU.nombre)} después de este movimiento">${saldoTras[m.id] == null
+            ? "—" : num(saldoTras[m.id], 2) + " " + esc(monU)}</td>` : ""}
         <td class="acc"><button data-acc="editarMov" data-id="${esc(m.id)}" title="Cambiar este movimiento">Editar</button>
           <button data-acc="replicarMov" data-id="${esc(m.id)}" title="Anotar otro igual, sin tocar este">Replicar</button>
           <button data-acc="borrarMov" data-id="${esc(m.id)}" title="Borrar este movimiento">Borrar</button></td></tr>`;
@@ -838,8 +856,9 @@
       ${filas ? `<div class="tablaEnv alto"><table class="dt"><thead><tr><th>Fecha</th><th style="text-align:left">Producto</th>
         <th style="text-align:left">Tipo</th><th style="text-align:left">Cuenta</th><th style="text-align:left">Propietario</th>
         <th>Unidades</th><th>Importe (EUR)</th><th>Importe original</th><th>Precio por unidad</th>
-        <th style="text-align:left">Nota</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>
-        <p class="subt" style="margin-top:10px">${movs.length} movimientos · el importe original es el de la moneda en la que se hizo la operación (si fue en dólares, verás los dólares); el resto está convertido a euros con el cambio de ese día.</p>`
+        <th style="text-align:left">Nota</th>${cU ? `<th title="Cómo queda el saldo de ${esc(cU.nombre)} después de cada movimiento. Cuadra con su saldo de ese día.">Saldo</th>` : ""}<th></th></tr></thead><tbody>${filas}</tbody></table></div>
+        <p class="subt" style="margin-top:10px">${movs.length} movimientos · el importe original es el de la moneda en la que se hizo la operación (si fue en dólares, verás los dólares); el resto está convertido a euros con el cambio de ese día.${cU
+          ? ` · la columna «Saldo» es el de <b>${esc(cU.nombre)}</b> después de cada movimiento, calculado con <b>todos</b> sus movimientos (no solo los que estén filtrados).` : ""}</p>`
         : '<p class="subt">No hay movimientos todavía.</p>'}</section>`;
   }
 
