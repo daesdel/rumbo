@@ -15,6 +15,50 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V1.21 — 4 de diciembre de 2026
+
+**Las pastillas del hero llevan a algún sitio y los avisos dejan de ocupar el fondo.**
+
+### Pastillas accionables
+
+- **La del activo en vivo** y **la rotatoria** ahora son pulsables: al hacer clic se abre la
+  **ficha de ese producto** (se va a Productos con él seleccionado), igual que si lo pulsaras
+  en la lista. `cursor: pointer`, `aria-label` y `title` con el nombre.
+- El `onclick` **se vuelve a asignar en cada repintado** (la rotatoria cambia cada 7 s y
+  reescribe el HTML): si se asignara una sola vez, el clic dejaría de funcionar al primer
+  cambio.
+- Si el producto ya no está en la cartera, el clic **no hace nada** y el `title` lo dice.
+
+### Los avisos, a una campana en el header
+
+- **🔔 con contador** junto a «Actualizar precios» / «Tema» / «Modo vídeo». El número va en el
+  color de aviso; sin avisos, la campana **se oculta**.
+- **Panel plegable** debajo de la cabecera, **cerrado por defecto** (0 px de alto). Al pulsar
+  la campana se abre con la lista completa, con las mismas tarjetas de siempre.
+- **Persistente**: si lo dejas abierto y cambias de pestaña, sigue abierto. Es contexto, no un
+  modal.
+- **Accesible desde cualquier pestaña** (el bloque `#avisos` ya vivía fuera de los paneles: se
+  ha movido entero, con su `pintaComun()` y su CSS, así que los avisos siguen siendo los
+  mismos y desaparecen solos cuando se resuelven).
+- El fondo de la vista queda limpio: solo el pie.
+
+### De paso: la etiqueta del «vivo» mentía
+
+La pastilla decía **«Bitcoin en vivo»** pero el activo con cotización en vivo es **PAX Gold**
+(`D.vivo.productoId`). Ahora la etiqueta sale del producto real —«PAX Gold en vivo»— y el clic
+abre **su** ficha, no la de otro.
+
+### Verificación
+
+- **319 tests** verdes · `node --check` OK · **0 errores de consola**.
+- Clic en la pastilla del vivo → pestaña **Productos** con **PAX Gold** seleccionado.
+- Clic en la rotatoria → ficha del producto que se estaba viendo (`PLAN2040 ING`); a los 7 s
+  rota a `bitcoin` y el clic abre **ese**.
+- Campana con **10**, panel **oculto (0 px)** al inicio; al pulsar, **527 px** con las 10
+  tarjetas; se mantiene abierto al pasar a El mes y a Rendimiento; al cerrar, **0 px**.
+
+---
+
 ## V1.20 — 3 de diciembre de 2026
 
 **El MACD se explica solo: el histograma se documenta en el tooltip y los cruces de la señal

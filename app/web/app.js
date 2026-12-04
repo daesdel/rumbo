@@ -937,6 +937,16 @@
     return { eur: convAhora((act - base) * f), pct: base ? (act - base) / base : null };
   }
 
+  /** Abre la ficha de un producto: se va a Productos con él seleccionado.
+      Si el producto ya no está en la cartera, no hace nada (lo dice su title). */
+  function abreFicha(id) {
+    if (!id) return;
+    if (!(D.productos || []).some(p => p.id === id)) return;
+    estado.fondo = id;
+    estado.buscaFondos = "";
+    irA("fondos");
+  }
+
   /** Los componentes visibles con cambio de día que puede enseñar el ticker. */
   function candidatosTicker() {
     const out = [];
@@ -960,7 +970,14 @@
     const nm = p.corto || p.nombre;
     cont.innerHTML = `<span class="latido"></span>${esc(nm)}
       <span class="${cl}">${G.fmtEurSigno(c.eur)} · ${G.fmtPctSigno(c.pct, 2)}</span>`;
-    cont.title = `Última sesión de ${nm}: ${G.fmtEurSigno(c.eur)} (${G.fmtPctSigno(c.pct, 2)})`;
+    // Pulsable: abre la ficha del que se esté viendo en ese momento. Se vuelve a
+    // asignar en cada tick porque el innerHTML se reescribe cada 7 s.
+    cont.dataset.id = p.id;
+    cont.style.cursor = "pointer";
+    cont.setAttribute("aria-label", `Abrir la ficha de ${nm}`);
+    cont.title = `Última sesión de ${nm}: ${G.fmtEurSigno(c.eur)} (${G.fmtPctSigno(c.pct, 2)}). `
+      + "Pulsa para abrir su ficha.";
+    cont.onclick = () => abreFicha(p.id);
   }
 
   function pintaHero(mVis, mTodo) {
@@ -983,7 +1000,9 @@
       const c = p && !estado.ocultos.has(p.id) && pasaMoneda(p)
         ? cambioDia(p, pv.titulos * pv.precio) : null;
       if (c && c.pct != null) {
-        partes.push(`<span class="pill vivo" id="pillBtc"><span class="latido"></span>Bitcoin en vivo
+        // El nombre sale del producto que de verdad tiene cotización en vivo: la
+        // etiqueta estaba fija en «Bitcoin» aunque el activo fuera otro (PAX Gold).
+        partes.push(`<span class="pill vivo" id="pillBtc"><span class="latido"></span>${esc(p.corto || p.nombre)} en vivo
           <span class="${c.eur >= 0 ? "pos" : "neg"}">${G.fmtEurSigno(c.eur)} · ${G.fmtPctSigno(c.pct, 2)}</span></span>`);
       }
     } else if (D.vivo) {
@@ -997,6 +1016,21 @@
         de ${G.fmtEur(mTodo.valor)} totales · ver todo</button>`);
     }
     $("#heroSub").innerHTML = partes.join('<span style="color:var(--tinta3)">·</span>');
+    // La pastilla de Bitcoin también abre su ficha. Se re-asigna aquí porque
+    // heroSub se vuelve a escribir cada vez que se pinta el hero.
+    const btc = $("#pillBtc");
+    if (btc && pv) {
+      const existe = (D.productos || []).some(x => x.id === pv.id);
+      btc.dataset.id = pv.id;
+      btc.style.cursor = existe ? "pointer" : "default";
+      const prodVivo = (D.productos || []).find(x => x.id === pv.id);
+      const nmBtc = prodVivo ? (prodVivo.corto || prodVivo.nombre) : "el activo en vivo";
+      btc.setAttribute("aria-label", existe ? `Abrir la ficha de ${nmBtc}`
+                                            : `${nmBtc} ya no está en la cartera`);
+      btc.title = existe ? `${nmBtc}: pulsa para abrir su ficha`
+                         : `${nmBtc} ya no está en la cartera`;
+      if (existe) btc.onclick = () => abreFicha(pv.id);
+    }
     pintaTicker();
     const reset = $("#btnReset");
     if (reset) reset.onclick = () => { estado.ocultos.clear(); pintaPatrimonio(); };
@@ -2577,8 +2611,27 @@
 
   /* ---------------------------------------------- avisos y pie */
   function pintaComun() {
-    $("#avisos").innerHTML = (D.avisos || [])
+    const avisos = D.avisos || [];
+    $("#avisos").innerHTML = avisos
       .map(a => `<div class="av"><span>⚠</span><span>${esc(a)}</span></div>`).join("");
+    // La campana solo aparece si hay algo que contar; el panel arranca cerrado y
+    // se queda como lo dejes al cambiar de pestaña (es contexto, no un modal).
+    const campana = $("#btnAvisos");
+    if (campana) {
+      const n = avisos.length;
+      campana.hidden = n === 0;
+      campana.setAttribute("aria-label", n === 1 ? "1 aviso" : n + " avisos");
+      campana.title = n ? `${n} ${n === 1 ? "aviso" : "avisos"} de la cartera` : "Sin avisos";
+      const num = $("#avisosN");
+      if (num) { num.textContent = n || ""; num.classList.toggle("hay", n > 0); }
+      const panel = $("#panelAvisos");
+      if (panel && n === 0) { panel.hidden = true; campana.setAttribute("aria-expanded", "false"); }
+      campana.onclick = () => {
+        if (!panel) return;
+        panel.hidden = !panel.hidden;
+        campana.setAttribute("aria-expanded", String(!panel.hidden));
+      };
+    }
     const pa = D.preciosActualizados;
     const fuentes = [...new Set(D.productos.map(p => p.fuentePrecio).filter(Boolean))];
     $("#pie").innerHTML =

@@ -728,6 +728,12 @@ html.solo-lectura #btnMovCsv { display:none !important; }
 .cruceC { fill: var(--pos); }
 .cruceV { fill: var(--neg); }
 .ttNota { font-size: 10.5px; color: var(--tinta3); margin-top: 4px; max-width: 240px; line-height: 1.35; }
+/* Avisos: campana con contador y panel que solo ocupa cuando se abre */
+.cuentaAvisos{display:none;margin-left:6px;font-variant-numeric:tabular-nums;font-weight:700}
+.cuentaAvisos.hay{display:inline;color:var(--aviso)}
+.panelAvisos{margin:0 0 16px}
+.panelAvisos .avisos{margin-top:0}
+.panelAvisos .av{animation:aparece .18s ease-out}
 </style>
 </head>
 <body>
@@ -741,6 +747,8 @@ html.solo-lectura #btnMovCsv { display:none !important; }
       <button class="btn" id="btnPrecios" title="Descarga los precios de hoy de cada producto">↻ Actualizar precios</button>
       <button class="btn" id="btnTema" title="Cambiar entre claro y oscuro">◐ Tema</button>
       <button class="btn" id="btnVideo" title="Oculta los controles y agranda las cifras">▶ Modo vídeo</button>
+      <button class="btn" id="btnAvisos" hidden aria-label="0 avisos" aria-expanded="false"
+              title="Avisos de la cartera"><span class="campana">🔔</span><span class="cuentaAvisos" id="avisosN"></span></button>
     </div>
     <nav class="tabs" id="tabs" role="tablist">
       <button data-tab="patrimonio" role="tab" aria-selected="true">Patrimonio</button>
@@ -756,6 +764,7 @@ html.solo-lectura #btnMovCsv { display:none !important; }
 
 <div class="env">
 
+<div class="panelAvisos" id="panelAvisos" hidden><div class="avisos" id="avisos"></div></div>
 <div class="banner" id="bannerVersion" hidden><span id="bannerVersionTexto"></span></div>
 <div class="banner" id="bannerDemo" hidden>
   <span><b>Estás viendo una cartera de ejemplo:</b> es una cartera con datos reales de mercado,
@@ -1073,7 +1082,6 @@ html.solo-lectura #btnMovCsv { display:none !important; }
   </section>
 </div><!-- /ayuda -->
 
-  <div class="avisos" id="avisos"></div>
   <footer class="pie" id="pie"></footer>
 </div>
 
