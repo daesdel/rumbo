@@ -521,7 +521,7 @@ def aplicar_movimientos(p, movs):
     Devuelve eventos (fecha, +-unidades, +-aportado) para las series diarias y flujos
     (fecha, importe) para la TIR, en negativo lo que sale de tu cuenta.
     """
-    lotes, eventos, flujos, vendidas = [], [], [], set()
+    lotes, eventos, flujos, vendidas, ventas = [], [], [], set(), []
     realizado = comisiones = impuestos_tot = dividendos = intereses = 0.0
     for m in sorted(movs, key=lambda x: (x["fecha"], ORDEN_TIPO.get(x.get("tipo"), 9))):
         f, t = m["fecha"], m.get("tipo")
@@ -553,6 +553,10 @@ def aplicar_movimientos(p, movs):
             if quedan > 1e-6:
                 aviso(f"{p['corto']}: el {f} vendes más unidades de las que tienes. Revisa sus movimientos.")
             realizado += imp - coste
+            # El detalle de la venta, para poder enseñar de dónde sale la cifra.
+            ventas.append({"fecha": f, "unidades": round(u - quedan, 6),
+                           "cobrado": round(imp, 2), "coste": round(coste, 2),
+                           "resultado": round(imp - coste, 2)})
             eventos.append((f, -(u - quedan), -coste))
             flujos.append((f, imp))
         elif t == "dividendo":
@@ -589,7 +593,7 @@ def aplicar_movimientos(p, movs):
             eventos.append((f, 0.0, imp))
         # deposito, retirada, transferencia, traspaso... son movimientos de una
         # cuenta: su saldo se calcula aparte (motor.saldos_cuentas).
-    return {"eventos": eventos, "flujos": flujos, "realizado": realizado,
+    return {"eventos": eventos, "flujos": flujos, "realizado": realizado, "ventas": ventas,
             "comisiones": comisiones, "impuestos": impuestos_tot,
             "dividendos": dividendos, "intereses": intereses, "vendidas": vendidas}
 
@@ -1052,9 +1056,13 @@ def construir(cfg, carpeta, descargar=True):
 
         mv = aplicar_movimientos(p, movs)
         p["realizado"] = round(mv["realizado"], 2)
+        p["ventas"] = mv["ventas"]
         p["dividendos"] = round(mv["dividendos"], 2)
         p["intereses"] = round(mv["intereses"], 2)
         p["impuestosPagados"] = round(mv["impuestos"], 2)
+        # Para el desglose: las comisiones NO se restan aparte (ya van dentro del
+        # importe de cada compra y venta), así que se enseñan como dato, no como sumando.
+        p["comisiones"] = round(mv["comisiones"], 2)
         p["_mv"] = mv
         cotiza = p["fuente"] != "manual"
         serie = precio_eur(p, series) if cotiza else {}

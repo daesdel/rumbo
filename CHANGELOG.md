@@ -15,6 +15,59 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V1.26 — 5 de diciembre de 2026
+
+**Que las cifras se expliquen.** Desglose de la plusvalía materializada, rentabilidad del
+periodo medida como toca, y la gráfica del producto con más control y los mandos al lado.
+
+### Desglose de la «plusvalía ya materializada»
+
+- Botón **«ver desglose»** junto a la cifra: las **ventas una a una** (fecha, unidades,
+  cobrado, **coste FIFO** y resultado), más dividendos, intereses e impuestos.
+- **Las comisiones se enseñan pero no suman**: ya van dentro del importe de cada compra y
+  venta, así que restarlas otra vez rompería la identidad con la cifra. La nota del modal lo
+  dice.
+- El motor guarda ahora el detalle (`p["ventas"]`) y las comisiones (`p["comisiones"]`).
+- Tesla: una venta del 21-jul-2025, cobrado 294,15 €, coste FIFO 413,48 € →
+  **−119,33 € = el total** ✓.
+
+### Periodo: la rentabilidad, medida bien
+
+- Se acabó el «97,13 %» de 2025: ahora se muestra el **TWR de la ventana** (el índice de la
+  cartera), que es **−2,53 %**, la misma cifra que «Rendimiento → año natural».
+- La tarjeta «Lo puso el mercado» sigue dando la **ganancia en euros** (3.318,97 €), sin
+  porcentaje.
+- Con filtros puestos se avisa de que el índice es el de la cartera completa.
+- La cifra anterior (`mercado / inicio`) dividía lo ganado por el capital **del 1 de enero**,
+  no por el que estuvo trabajando: con 56.557 € aportados en el año daba un disparate.
+
+### Nota en Rendimiento
+
+Explica qué es el TWR y que en Periodo se ve la misma cifra, con la ganancia absoluta aparte.
+
+### La gráfica del producto
+
+- **Los selectores (ventanas y «Mi posición / VL») están ahora encima del gráfico**, no en la
+  cabecera del producto: al cambiarlos se ve el efecto sin bajar la vista.
+- **Nuevas ventanas 2A, 3A y 5A**, y **«Rango»** con dos fechas (desde/hasta).
+- El rango a medida **recorta la serie que ya hay**: no inventa puntos. Un rango con fin de
+  semana enseña solo los días con dato (el eje saltó el 4-nov, que no tiene precio).
+- **Tooltip en cada ventana** con su fecha de partida y el valor de ese día:
+  «1A: desde el 5 dic 2025, 547,78 €». Es lo que explica que 1A baje mientras 6M sube: cada
+  ventana compara con un día distinto.
+
+### Verificación
+
+- **319 tests** verdes · `node --check` OK · **0 errores de consola** · las 8 pestañas pintan
+  sus gráficas.
+- Desglose de Tesla = **−119,33 €** (venta 21-jul-2025: 294,15 − 413,48).
+- Periodo 2025: TWR **−2,53 %** (en la copia local −2,75 %, y `rentabilidadAnual` coincide
+  exactamente con el TWR en los dos conjuntos).
+- 2A/3A/5A pintan; el eje se adapta (de «dic 21» a «dic 26» en 5A).
+- Rango 1–8 nov 2026: eje 1, 2, 3, 5, 6, 7, 8 (sin el 4, que no tiene dato).
+
+---
+
 ## V1.25 — 4 de diciembre de 2026
 
 **Pestaña «Cuentas»: cuánto tienes en cada broker, de un vistazo.**

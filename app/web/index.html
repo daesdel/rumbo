@@ -748,6 +748,13 @@ html.solo-lectura #btnMovCsv { display:none !important; }
 .resumenBroker td{font-variant-numeric:tabular-nums}
 .resumenBroker tr.act td{background:var(--sup2)}
 .resumenBroker tr{cursor:pointer}
+/* Los selectores del gráfico, pegados a él */
+.barraGraf{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 10px}
+.barraGraf .segm{margin:0}
+.rangoFechas{display:inline-flex;align-items:center;gap:6px}
+.rangoFechas[hidden]{display:none}
+.rangoFechas input{font:inherit;font-size:13px;background:var(--sup2);color:var(--tinta);
+  border:1px solid var(--borde);border-radius:9px;padding:5px 8px}
 </style>
 </head>
 <body>
@@ -983,6 +990,10 @@ html.solo-lectura #btnMovCsv { display:none !important; }
       <div class="sep"></div>
       <div class="segm" id="segRangoAnual"></div></header>
     <div class="envGraf" id="grafAnual"></div>
+    <p class="nota" style="margin-top:10px">Es la <b>rentabilidad de la cartera</b> (TWR): lo que
+      rindió el dinero mientras estuvo invertido, sin que las aportaciones la inflen. En
+      <b>Periodo</b> se ve la misma cifra para la ventana que elijas; allí la tarjeta «Lo puso el
+      mercado» es la <b>ganancia en euros</b>, no un porcentaje de rentabilidad.</p>
     <div class="filaTabla">
       <span class="subt" id="notaTablaAnual"></span>
     </div>

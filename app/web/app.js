@@ -792,29 +792,46 @@
   const RANGOS = [
     { id: "1m", et: "1M", dias: 30 }, { id: "3m", et: "3M", dias: 91 },
     { id: "6m", et: "6M", dias: 182 }, { id: "ytd", et: "YTD", dias: null },
-    { id: "1a", et: "1A", dias: 365 }, { id: "todo", et: "Todo", dias: null },
+    { id: "1a", et: "1A", dias: 365 }, { id: "2a", et: "2A", dias: 731 },
+    { id: "3a", et: "3A", dias: 1096 }, { id: "5a", et: "5A", dias: 1826 },
+    { id: "pers", et: "Rango", dias: null }, { id: "todo", et: "Todo", dias: null },
   ];
   // Para las barras por año natural el zoom se mide en años, no en días.
   const RANGOS_ANOS = [
     { id: "5a", et: "5 años", anos: 5 }, { id: "10a", et: "10 años", anos: 10 },
     { id: "todo", et: "Todo", anos: 0 },
   ];
-  /** Índice en el que empieza la ventana de un rango (0 = todo el histórico). */
-  function desdeIdxDe(rangoId) {
+  /** La ventana de un rango: [primer índice, último índice] dentro de D.fechas.
+      Los puntos NO se inventan: se recortan los días que ya hay (fines de semana y
+      festivos no existen en la serie, y no aparecen al elegir un rango). */
+  function ventanaDe(rangoId) {
     const n = D.fechas.length;
     const r = RANGOS.find(x => x.id === rangoId);
-    if (!r || r.id === "todo") return 0;
+    if (!r || r.id === "todo") return [0, n - 1];
     if (r.id === "ytd") {
       const ini = D.fechaExtracto.slice(0, 4) + "-01-01";
       const i = D.fechas.findIndex(f => f >= ini);
-      return i < 0 ? 0 : i;
+      return [i < 0 ? 0 : i, n - 1];
     }
-    return Math.max(0, n - 1 - r.dias);
+    if (r.id === "pers") {
+      const d = estado.rangoDesde || D.fechas[0], h = estado.rangoHasta || D.fechas[n - 1];
+      let i0 = D.fechas.findIndex(f => f >= d);
+      if (i0 < 0) i0 = 0;
+      let i1 = n - 1;
+      for (let i = n - 1; i >= 0; i--) if (D.fechas[i] <= h) { i1 = i; break; }
+      return [Math.min(i0, i1), i1];
+    }
+    return [Math.max(0, n - 1 - r.dias), n - 1];
   }
+  const desdeIdxDe = rangoId => ventanaDe(rangoId)[0];
+  const hastaIdxDe = rangoId => ventanaDe(rangoId)[1];
   const desdeIdx = () => desdeIdxDe(estado.rango);
   const corta = arr => (arr || []).slice(desdeIdx());
   /** El zoom es cosa de cada gráfico: `cortaDe` es el de un rango concreto. */
-  const cortaDe = (arr, rangoId) => (arr || []).slice(desdeIdxDe(rangoId));
+  const cortaDe = (arr, rangoId) => {
+    const [i0, i1] = ventanaDe(rangoId);
+    return (arr || []).slice(i0, i1 + 1);
+  };
   /** Cuántos años enseña el gráfico de barras anuales (0 = todos). */
   const anosDeRango = rangoId => (RANGOS_ANOS.find(x => x.id === rangoId) || {}).anos || 0;
   /** El zoom de los gráficos NO se recuerda: al cambiar de sección cada uno
@@ -833,6 +850,7 @@
     opciones.forEach(o => {
       const b = document.createElement("button");
       b.textContent = o.et;
+      if (o.id) b.dataset.id = o.id;
       b.setAttribute("aria-pressed", String(o.id === activo));
       b.onclick = () => alPulsar(o.id);
       cont.appendChild(b);
@@ -2001,7 +2019,12 @@
     const lista = visibles();
     const T = resumenRango(lista, iAntes, iFin);
     const cambio = T.fin - T.inicio;
-    const rent = T.inicio > 0 ? T.mercado / T.inicio : null;
+    // La rentabilidad del periodo se mide con el ÍNDICE de la cartera (TWR): el
+    // rendimiento del dinero while estuvo invertido. Antes era mercado/inicio, que
+    // con aportaciones grandes da disparates (2025: 3.319 € ganados sobre un capital
+    // inicial de 3.417 € = «97 %» cuando la cartera rindió −2,53 %).
+    const ic = D.indiceCartera || [];
+    const twr = (iAntes >= 0 && ic[iAntes] && ic[iFin]) ? ic[iFin] / ic[iAntes] - 1 : null;
     // El titular es el cambio REAL (lo aportado más lo que hizo el mercado),
     // igual que en «El mes»: lo que entra al panel no infla la cifra.
     const real = T.aportado + T.mercado;
@@ -2011,8 +2034,10 @@
     $("#perCifra").className = "hCifra " + (real >= 0 ? "pos" : "neg");
 
     const trozos = [`De <span class="fuerte">${G.fmtEur(T.inicio)}</span> a <span class="fuerte">${G.fmtEur(T.fin)}</span>`];
-    if (rent != null) trozos.push(`rentabilidad de la cartera
-      <span class="${rent >= 0 ? "pos" : "neg"} fuerte">${G.fmtPctSigno(rent)}</span>`);
+    if (twr != null) trozos.push(`rentabilidad de la cartera
+      <span class="${twr >= 0 ? "pos" : "neg"} fuerte">${G.fmtPctSigno(twr)}</span>${
+        filtrando() ? " <span class=\"subt\">(cartera completa: con filtros, el índice es el de toda la cartera)</span>" : ""
+      }`);
     if (T.nuevo) trozos.push(`<span class="pill">de la diferencia, ${G.fmtEur(T.nuevo)} son cuentas que entran al panel</span>`);
     $("#perSub").innerHTML = trozos.join('<span style="color:var(--tinta3)">·</span>');
 
@@ -2152,6 +2177,37 @@
     aplica();
   }
 
+  /** De dónde sale la «plusvalía ya materializada»: las ventas una a una (con su
+      coste FIFO) más dividendos, intereses e impuestos. Las comisiones no suman
+      aparte porque ya van dentro del importe de cada compra y venta: se enseñan
+      como dato para que se vean, sin romper la suma. */
+  function abreDesgloseRealizado(p) {
+    const ventas = p.ventas || [];
+    const div = p.dividendos || 0, int_ = p.intereses || 0, imp = p.impuestosPagados || 0;
+    const com = p.comisiones || 0;
+    const total = ventas.reduce((s, v) => s + v.resultado, 0) + div + int_ - imp;
+    const fila = (et, fecha, cobrado, coste, res) => `<tr>
+        <td style="text-align:left">${et}</td>
+        <td>${fecha || "—"}</td>
+        <td>${cobrado == null ? "—" : G.fmtEur(cobrado)}</td>
+        <td>${coste == null ? "—" : G.fmtEur(coste)}</td>
+        <td class="${res >= 0 ? "pos" : "neg"}">${G.fmtEurSigno(res)}</td></tr>`;
+    const cuerpo = ventas.length ? ventas.map(v => fila(
+      `Venta de ${G.nfNum.format(v.unidades)} u.`, G.fmtFecha(v.fecha), v.cobrado, v.coste, v.resultado)).join("")
+      : `<tr><td colspan="5" class="subt">Sin ventas: lo que tienes sigue sin vender.</td></tr>`;
+    abreModalPeriodo("Plusvalía ya materializada",
+      `Lo que ya has cobrado y lo que te costó. Total ${G.fmtEurSigno(total)}.`
+      + ` Las comisiones (${G.fmtEur(com)}) ya van dentro de cada importe, por eso no suman aparte.`,
+      `<thead><tr><th style="text-align:left">Concepto</th><th>Fecha</th>
+        <th>Cobrado</th><th>Coste FIFO</th><th>Resultado</th></tr></thead>
+       <tbody>${cuerpo}
+        ${div ? fila("Dividendos cobrados", null, div, null, div) : ""}
+        ${int_ ? fila("Intereses cobrados", null, int_, null, int_) : ""}
+        ${imp ? fila("Impuestos pagados", null, null, null, -imp) : ""}
+       </tbody><tfoot><tr><td colspan="4"><b>Total</b></td>
+         <td class="${total >= 0 ? "pos" : "neg"}"><b>${G.fmtEurSigno(total)}</b></td></tr></tfoot>`);
+  }
+
   function pintaFichaFondo(p) {
     const sec = $("#fondoFicha");
     sec.style.setProperty("--c", color(p));
@@ -2171,7 +2227,8 @@
       [p.etqPrecio || "Valor liquidativo",
         p.nav != null ? G.fmtEur(p.nav) + (p.navFecha ? " · cierre del " + G.fmtFechaCorta(p.navFecha) : "") : null],
       ["Fuente del precio", p.fuenteTexto || p.fuentePrecio],
-      ["Plusvalía ya materializada", p.realizado ? G.fmtEur(p.realizado) : null],
+      ["Plusvalía ya materializada", p.realizado ? G.fmtEur(p.realizado) : null,
+        p.realizado ? ' <button class="btn mini" data-acc="desgloseRealizado">ver desglose</button>' : null],
       ["Peso en el patrimonio", p.peso != null ? G.fmtPct(p.peso, 1) : null],
     ].filter(c => c[0] && c[1]);
 
@@ -2186,18 +2243,26 @@
     sec.innerHTML = `
       <header>
         <h2><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${color(p)};margin-right:9px"></span>${esc(p.nombre)}</h2>
-        <div class="sep"></div>
-        <div class="segm" id="segRangoFondo"></div>
-        ${hayVL ? '<div class="sep"></div><div class="segm" id="segSerie"></div>' : ""}
         ${puedeMov ? '<button class="btn prim" id="btnMovFicha" title="Abre el formulario de siempre con este producto ya elegido">+ Anotar movimiento</button>' : ""}
         ${puedeMov ? '<button class="btn" id="btnMovCsv" title="Carga los movimientos de este producto desde un CSV, sin tocar los de los demás">Importar movimientos (CSV)</button>' : ""}
         ${puedeAct ? '<button class="btn" id="btnActPrecio" title="Baja solo el precio de este producto, sin tocar los demás">↻ Actualizar precio</button>' : ""}
       </header>
       ${p.papel ? `<div class="papel">${esc(p.papel)}</div>` : ""}
       ${p.indiceDetalle ? `<p style="color:var(--tinta2);font-size:13.5px;margin:0 0 16px">${esc(p.indiceDetalle)}</p>` : ""}
-      <div class="ficha">${campos.map(c => `<div><dt>${esc(c[0])}</dt><dd>${esc(c[1])}</dd></div>`).join("")}</div>
+      <div class="ficha">${campos.map(c => `<div><dt>${esc(c[0])}</dt><dd>${esc(c[1])}${c[2] || ""}</dd></div>`).join("")}</div>
       <div id="ventanas"></div>
       ${pocos ? '<p class="subt" style="margin:0 0 12px">Solo hay un valor anotado, así que aún no hay curva. Anota más en «Mis datos → Saldos y valores».</p>' : ""}
+      <div class="barraGraf">
+        <div class="segm" id="segRangoFondo"></div>
+        ${hayVL ? '<div class="segm" id="segSerie"></div>' : ""}
+        <span class="rangoFechas" id="rangoGraf" ${estado.rangoFondo === "pers" ? "" : "hidden"}>
+          <input type="date" id="grafDesde" aria-label="Desde" value="${escAttr(estado.rangoDesde || D.fechas[0])}"
+                 min="${escAttr(D.fechas[0])}" max="${escAttr(D.fechaExtracto)}">
+          <span class="subt">→</span>
+          <input type="date" id="grafHasta" aria-label="Hasta" value="${escAttr(estado.rangoHasta || D.fechaExtracto)}"
+                 min="${escAttr(D.fechas[0])}" max="${escAttr(D.fechaExtracto)}">
+        </span>
+      </div>
       <div class="envGraf" id="grafFondo"></div>
       <div class="tramos" id="tramosLey"></div>`;
 
@@ -2211,6 +2276,9 @@
 
     // Movimientos de ESTE producto desde un CSV. El modal vive en editor.js (es el
     // que tiene el patrón de modales); aquí solo se abre con el producto ya elegido.
+    const bDes = $("#fondoFicha [data-acc=\"desgloseRealizado\"]");
+    if (bDes) bDes.onclick = () => abreDesgloseRealizado(p);
+
     const bCsv = $("#btnMovCsv");
     if (bCsv) bCsv.onclick = () => {
       if (window.Editor && window.Editor.movimientosCsv) window.Editor.movimientosCsv(p.id);
@@ -2294,6 +2362,21 @@
         [{ id: "posicion", et: "Mi posición" }, { id: "vl", et: etqVL }],
         estado.serieDetalle, id => { estado.serieDetalle = id; pintaFichaFondo(p); });
     }
+    // Rango a medida: dos fechas que recortan la serie que ya hay.
+    const dG = $("#grafDesde"), hG = $("#grafHasta");
+    if (dG) dG.onchange = () => { estado.rangoDesde = dG.value || D.fechas[0]; pintaFichaFondo(p); };
+    if (hG) hG.onchange = () => { estado.rangoHasta = hG.value || D.fechaExtracto; pintaFichaFondo(p); };
+    // Tooltip de cada ventana: contra qué fecha compara. Es lo que explica que «1A»
+    // baje mientras «6M» sube: cada una parte de un día distinto.
+    const serieTip = (hayVL && estado.serieDetalle === "vl") ? (p.navSerie || []) : (p.serie || []);
+    document.querySelectorAll("#segRangoFondo button").forEach(b => {
+      const id = b.dataset.id;
+      const [i0] = ventanaDe(id);
+      const f0 = D.fechas[i0];
+      const v0 = serieTip[i0];
+      b.title = v0 == null ? `${b.textContent}: desde el ${G.fmtFecha(f0)}`
+        : `${b.textContent}: desde el ${G.fmtFecha(f0)}, ${G.fmtEur(v0)}`;
+    });
 
     const verVL = hayVL && estado.serieDetalle === "vl";
     const paleta = tonos(color(p));
@@ -2319,8 +2402,8 @@
     // calculara sobre la ventana, el MACD de 1M no cuadraría con el de 3M).
     const serieMacd = verVL ? (p.navSerie || []) : (p.serie || []);
     const mm = G.macd(serieMacd, 12, 26, 9);
-    const i0Macd = desdeIdxDe(rangoFondo);
-    const corte = a => (a || []).slice(i0Macd);
+    const i0Macd = desdeIdxDe(rangoFondo), i1Macd = hastaIdxDe(rangoFondo);
+    const corte = a => (a || []).slice(i0Macd, i1Macd + 1);
     // Cruces de MACD sobre la señal: C cuando el histograma pasa de ≤0 a >0 (impulso
     // alcista) y V al revés. Se calculan sobre la serie completa y se filtran por la
     // ventana, como el propio MACD: un cruce es el mismo mire por donde mire.
@@ -2333,7 +2416,8 @@
     }
     const indicador = serieMacd.length
       ? { nombre: "MACD (12, 26, 9) · " + (verVL ? "VL" : "valor"),
-          cruces: cruces.filter(c => c.i >= i0Macd).map(c => ({ i: c.i - i0Macd, tipo: c.tipo, valor: c.valor })),
+          cruces: cruces.filter(c => c.i >= i0Macd && c.i <= i1Macd)
+            .map(c => ({ i: c.i - i0Macd, tipo: c.tipo, valor: c.valor })),
           series: [
             { nombre: "MACD", valores: corte(mm.macd), color: G.css("--s1") },
             { nombre: "Señal", valores: corte(mm.senal), color: G.css("--s3") },
