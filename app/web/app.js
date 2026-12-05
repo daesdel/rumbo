@@ -2932,9 +2932,9 @@
     const valorEditado = v => v == null ? 0 : v;   // valorDe ya viene en la moneda de visualización
 
     // ---- agrupar ----
-    const grupos = new Map();      // entidad -> { efectivo, inversion, cuentas: [], sueltos: [] }
+    const grupos = new Map();   // entidad -> { efectivo, inversion, cuentas: [], productos: [], sueltos: [] }
     const grupo = ent => {
-      if (!grupos.has(ent)) grupos.set(ent, { efectivo: 0, inversion: 0, cuentas: [], sueltos: [] });
+      if (!grupos.has(ent)) grupos.set(ent, { efectivo: 0, inversion: 0, cuentas: [], productos: [], sueltos: [] });
       return grupos.get(ent);
     };
     cuentas.forEach(c => {
@@ -2947,8 +2947,11 @@
       if (p.tipoClave === "efectivo") return;      // el efectivo ya está en su cuenta
       // `p.entidad` es la de su cuenta: lo pone el motor al vincularlos.
       const ent = p.entidad || (p.cuenta && porId[p.cuenta] ? (porId[p.cuenta].entidad || "Sin entidad") : null);
-      if (ent) grupo(ent).inversion += valorEditado(valorDe(p));
-      else grupo("Sin cuenta").sueltos.push(p);
+      if (ent) {
+        const g = grupo(ent);
+        g.productos.push(p);
+        g.inversion += valorEditado(valorDe(p));
+      } else grupo("Sin cuenta").sueltos.push(p);
     });
     const sinCuenta = (grupo("Sin cuenta").sueltos || []).reduce((s, p) => s + valorEditado(valorDe(p)), 0);
     const filas = [...grupos.entries()]
@@ -2984,7 +2987,8 @@
     const visiblesFilas = filtro ? filas.filter(f => f.ent === filtro) : filas;
     const detalle = `<section class="tarjeta"><header><h2>Cuentas por entidad</h2>
         ${filtro ? `<button class="btn" id="btnQuitarEnt">Ver todas</button>` : ""}
-        <span class="subt">Pulsa una entidad para quedarte con ella; pulsa «Abrir ficha» para ir a su detalle.</span></header>
+        <span class="subt">Pulsa una entidad para ver sus cuentas y sus productos. Lo que suma es lo
+          <b>asignado a cada cuenta</b>: si un producto está en otra cuenta, no aparece aquí.</span></header>
       ${visiblesFilas.length ? `<div class="tablaEnv"><table class="dt"><thead><tr>
         <th style="text-align:left">Cuenta</th><th style="text-align:left">Tipo</th>
         <th>Moneda</th><th>Saldo</th><th style="text-align:left">Propietario</th><th></th>
@@ -3003,6 +3007,20 @@
             <td style="text-align:left" class="subt">${esc(nombrePropietario(c.propietario))}</td>
             <td class="acc"><button data-acc="fichaCuenta" data-id="${escAttr(c.id)}">Abrir ficha</button></td>
           </tr>`).join("")}
+          ${(f.productos || []).length ? `<tr class="subEnt"><td colspan="6" style="text-align:left">
+              <span class="subt">Inversión · ${f.productos.length} ${f.productos.length === 1 ? "producto" : "productos"}</span>
+              <span style="float:right"><b>${G.fmtEur(f.productos.reduce((s, p) => s + valorEditado(valorDe(p)), 0))}</b></span></td></tr>
+            ${f.productos.slice().sort((a, b) => valorDe(b) - valorDe(a)).map(p => {
+              const v = valorEditado(valorDe(p));
+              const pct = f.total ? v / f.total : 0;
+              return `<tr class="filaProd">
+                <td style="text-align:left"><i class="pt" style="background:${color(p)}"></i>${esc(p.corto || p.nombre)}</td>
+                <td style="text-align:left" class="subt">${esc(p.tipo || p.tipoClave || "")}</td>
+                <td class="subt">—</td><td>${G.fmtEur(v)}</td>
+                <td class="subt">${G.fmtPct(pct, 1)} de la entidad</td>
+                <td class="acc"><button data-acc="fichaProducto" data-id="${escAttr(p.id)}">Abrir ficha</button></td>
+              </tr>`;
+            }).join("")}` : ""}
           ${f.sueltos.map(p => `<tr><td style="text-align:left" class="subt">· ${esc(p.corto || p.nombre)}</td>
             <td style="text-align:left" class="subt">producto sin cuenta</td><td class="subt">—</td>
             <td>${G.fmtEur(valorDe(p))}</td><td class="subt">${esc(nombrePropietario(p.propietario))}</td>
@@ -3020,6 +3038,12 @@
     });
     const quitar = $("#btnQuitarEnt");
     if (quitar) quitar.onclick = () => { estado.filtroEntidad = null; pintaCuentas(); };
+    cont.querySelectorAll('[data-acc="fichaProducto"]').forEach(b => {
+      b.onclick = e => {
+        e.stopPropagation();
+        abreFicha(b.dataset.id);      // Productos, con ese producto abierto
+      };
+    });
     cont.querySelectorAll('[data-acc="fichaCuenta"]').forEach(b => {
       b.onclick = e => {
         e.stopPropagation();

@@ -15,6 +15,39 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V1.27 — 5 de diciembre de 2026
+
+**La pestaña Cuentas enseña también la inversión de cada entidad.** Al elegir un broker ya no
+se ven solo sus cuentas de efectivo: debajo aparecen sus productos, con su valor y su peso.
+
+- Cabecera del grupo con el total de la entidad, sus cuentas y una fila
+  **«Inversión · N productos»** con el subtotal.
+- Cada producto: **nombre · tipo · valor · % de la entidad**, ordenados de mayor a menor.
+- **«Abrir ficha»** en cada producto lleva a su ficha en Productos.
+- **Nota en la cabecera**: *«lo que suma es lo asignado a cada cuenta: si un producto está en
+  otra cuenta, no aparece aquí»*. Es la explicación exacta de lo que pasó con Trade Republic:
+  el VINCI de Gina y el Bitcoin de David están en Revolut, así que **no** suman en TR.
+- Los productos **sin entidad** siguen yendo a su grupo «Sin cuenta», para que la suma de todas
+  las entidades siga cuadrando con el patrimonio.
+
+### Verificación
+
+- **319 tests** verdes · `node --check` OK · **0 errores de consola**.
+- Con las dos posiciones nuevas **añadidas en la copia local** (VINCI TR 3,78 u / Bitcoin TR
+  0,0055 BTC): Trade Republic pasa a **6 productos**, subtotal **5.136,48 €** y total de la
+  entidad 31.336,07 €. El VINCI de Gina y el Bitcoin de Revolut **no aparecen** en TR.
+- Clic en un producto → pestaña Productos con su ficha abierta.
+- **Total de todas las entidades = patrimonio del hero** (73.601,48 € en la copia de prueba).
+
+### Nota
+
+El efectivo de una entidad se calcula con sus movimientos: añadir una compra antigua **baja el
+efectivo** de la cuenta por ese importe (el total de la entidad no cambia, el dinero pasa de
+efectivo a inversión). Si el saldo ya estaba cuadrado con el banco, hay que **volver a anotarlo**
+después.
+
+---
+
 ## V1.26 — 5 de diciembre de 2026
 
 **Que las cifras se expliquen.** Desglose de la plusvalía materializada, rentabilidad del
