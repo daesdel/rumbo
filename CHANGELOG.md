@@ -15,6 +15,38 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V1.28 — 7 de diciembre de 2026
+
+**La pestaña Cuentas enseña cada cosa en su moneda.** Antes todas las cuentas salían en euros y
+el interruptor €/$ solo cambiaba el símbolo sin convertir nada.
+
+- **Fuera el interruptor €/$ en esta pestaña** (oculto también su rótulo «Cantidades en»): cada
+  cuenta tiene su moneda y no hay «vista en dólares» que elegir.
+- **El filtro de moneda (Global / EUR / USD) se queda**: filtra **qué** se enseña, no cómo.
+- **Cada cuenta, en su moneda nativa**: `2000,00 €` o `76,50 USD`. Sale de `D.cuentas[].saldo`,
+  que ya viene en la divisa de la cuenta.
+- **Cada producto, en la suya**: `2740,89 USD` o `2153,06 €`. Se convierte con el **tipo de
+  cambio del día** (`D.fxSerie`), no con `fxEn()` —que devuelve 1 cuando la vista está en
+  euros— porque aquí hace falta el cambio de verdad.
+- **Los totales, siempre en EUR**: el resumen por broker, el subtotal de inversión de cada
+  entidad y el pie. Hay que sumar cuentas de monedas distintas, y el total sigue cuadrando con
+  el patrimonio. Un broker puede mezclar: Freedom tiene COSTCO en USD y AIRBUS en EUR, y cada
+  fila va en la suya.
+- El filtro de propietario sigue igual (exacto, «compartido» no entra al elegir una persona).
+
+### Verificación
+
+- **319 tests** verdes · `node --check` OK · **0 errores de consola**.
+- Interruptor €/$ oculto en Cuentas y **visible** en el resto de pestañas; filtro de moneda
+  visible.
+- `REVOLUT_DOLARES` → **0,00 USD** · `REVOLUT_EUR` → **2000,00 €** · Microsoft → **2740,89 USD**
+  (= 2.524,09 € × 1,085894) · Amundi IBEX35 → **2153,06 €**.
+- Subtotal de inversión del grupo: **en EUR**. Pie de la tabla = patrimonio del hero.
+- Filtro **EUR**: 5 entidades, 54.920,65 €. Filtro **USD**: Revolut y Freedom, 18.683,07 €.
+  **David 68.735,62 + Gina 4.868,10 = 73.603,72 €** = el total.
+
+---
+
 ## V1.27 — 5 de diciembre de 2026
 
 **La pestaña Cuentas enseña también la inversión de cada entidad.** Al elegir un broker ya no

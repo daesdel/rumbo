@@ -876,6 +876,11 @@
     if (!props.some(p => p.id === estado.prop)) estado.prop = "total";
     pintaSegm($("#segProp"), props, estado.prop, id => cambiaFiltro("prop", id));
     pintaSegm($("#segMon"), MONEDAS, estado.mon, id => cambiaFiltro("mon", id));
+    // En «Cuentas» cada cuenta y cada producto se enseñan en SU moneda, y los totales
+    // en EUR: el interruptor €/$ no pinta nada ahí.
+    const vis = $("#segVis"), visEtq = $("#visEtq");
+    if (vis) vis.hidden = estado.tab === "cuentas";
+    if (visEtq) visEtq.hidden = estado.tab === "cuentas";
     pintaSegm($("#segVis"), [{ id: "EUR", et: "€ Euros" }, { id: "USD", et: "$ Dólares" }], estado.vis, id => {
       if (id === estado.vis) return;
       estado.vis = id;
@@ -2929,7 +2934,30 @@
       const o = (D.otrosActivos || []).find(x => (x.id || x.cuenta) === cid);
       return o && o.valor != null ? valorDe(o) : null;
     };
-    const valorEditado = v => v == null ? 0 : v;   // valorDe ya viene en la moneda de visualización
+    const valorEditado = v => v == null ? 0 : v;
+    // Los totales de esta pestaña van SIEMPRE en EUR (hay que sumar monedas distintas),
+    // así que no se usa `valorDe` (que convierte si el interruptor global está en $).
+    const nf2 = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const enEur = v => nf2.format(v == null ? 0 : v) + " €";
+    // Dólares por euro, en crudo: `fxEn()` devuelve 1 cuando la vista está en euros
+    // (ahí se usa para no convertir), y aquí hace falta el cambio de verdad.
+    const fxUsd = (() => {
+      const s = D.fxSerie || [];
+      for (let k = s.length - 1; k >= 0; k--) if (s[k] != null) return s[k];
+      return (D.fx && D.fx.EURUSD) || 1;
+    })();
+    // Lo que se enseña en cada fila va en la moneda de la cuenta o del producto.
+    const enNativa = (v, mon) => {
+      const m = (mon || "EUR").toUpperCase();
+      if (m === "EUR") return nf2.format(v == null ? 0 : v) + " €";
+      const n = m === "USD" ? (v == null ? 0 : v) * fxUsd : v;
+      return nf2.format(n == null ? 0 : n) + " " + m;
+    };
+    const valorEur = p => {
+      const pv = precioVivo();
+      if (pv && p.id === pv.id) return pv.titulos * pv.precio;   // EUR
+      return p.valor || 0;
+    };
 
     // ---- agrupar ----
     const grupos = new Map();   // entidad -> { efectivo, inversion, cuentas: [], productos: [], sueltos: [] }
@@ -2950,12 +2978,12 @@
       if (ent) {
         const g = grupo(ent);
         g.productos.push(p);
-        g.inversion += valorEditado(valorDe(p));
+        g.inversion += valorEditado(valorEur(p));
       } else grupo("Sin cuenta").sueltos.push(p);
     });
-    const sinCuenta = (grupo("Sin cuenta").sueltos || []).reduce((s, p) => s + valorEditado(valorDe(p)), 0);
+    const sinCuenta = (grupo("Sin cuenta").sueltos || []).reduce((s, p) => s + valorEditado(valorEur(p)), 0);
     const filas = [...grupos.entries()]
-      .map(([ent, g]) => ({ ent, ...g, total: g.efectivo + g.inversion + g.sueltos.reduce((s, p) => s + valorEditado(valorDe(p)), 0) }))
+      .map(([ent, g]) => ({ ent, ...g, total: g.efectivo + g.inversion + g.sueltos.reduce((s, p) => s + valorEditado(valorEur(p)), 0) }))
       .filter(f => f.total !== 0 || f.cuentas.length)
       .sort((a, b) => b.total - a.total);
     const total = filas.reduce((s, f) => s + f.total, 0);
@@ -2971,14 +2999,14 @@
         <th>Total</th><th>Cuentas</th></tr></thead><tbody>
         ${filas.map(f => `<tr class="${marca(f).trim()}" ${clicEnt(f)}>
           <td style="text-align:left" class="nom">${filtro === f.ent ? "● " : ""}${esc(f.ent)}</td>
-          <td>${G.fmtEur(f.efectivo)}</td>
-          <td>${G.fmtEur(f.inversion + f.sueltos.reduce((s, p) => s + valorEditado(valorDe(p)), 0))}</td>
-          <td><b>${G.fmtEur(f.total)}</b></td>
+          <td>${enEur(f.efectivo)}</td>
+          <td>${enEur(f.inversion + f.sueltos.reduce((s, p) => s + valorEditado(valorEur(p)), 0))}</td>
+          <td><b>${enEur(f.total)}</b></td>
           <td>${f.cuentas.length || "—"}</td></tr>`).join("")}
       </tbody><tfoot><tr><td style="text-align:left"><b>Total</b></td>
-        <td>${G.fmtEur(filas.reduce((s, f) => s + f.efectivo, 0))}</td>
-        <td>${G.fmtEur(filas.reduce((s, f) => s + f.inversion + f.sueltos.reduce((s2, p) => s2 + valorEditado(valorDe(p)), 0), 0))}</td>
-        <td><b>${G.fmtEur(total)}</b></td>
+        <td>${enEur(filas.reduce((s, f) => s + f.efectivo, 0))}</td>
+        <td>${enEur(filas.reduce((s, f) => s + f.inversion + f.sueltos.reduce((s2, p) => s2 + valorEditado(valorEur(p)), 0), 0))}</td>
+        <td><b>${enEur(total)}</b></td>
         <td>${filas.reduce((s, f) => s + f.cuentas.length, 0)}</td></tr></tfoot></table></div>
       <p class="nota" style="margin-top:10px">Efectivo + inversión de todos los brokers = el patrimonio que ves en
       «Patrimonio». Las cuentas y los productos responden a los filtros de propietario y moneda de arriba
@@ -3002,21 +3030,21 @@
             <td style="text-align:left">${esc(c.nombre)}</td>
             <td style="text-align:left" class="subt">${esc(c.tipo || "")}</td>
             <td class="subt">${esc((c.moneda || "EUR").toUpperCase())}</td>
-            <td class="${saldo == null ? "subt" : saldo < 0 ? "neg" : ""}">${saldo == null
-              ? "sin saldo" : G.fmtEur(saldo)}</td>
+            <td class="${c.saldo == null ? "subt" : c.saldo < 0 ? "neg" : ""}">${c.saldo == null
+              ? "sin saldo" : enNativa(c.saldo, c.moneda)}</td>
             <td style="text-align:left" class="subt">${esc(nombrePropietario(c.propietario))}</td>
             <td class="acc"><button data-acc="fichaCuenta" data-id="${escAttr(c.id)}">Abrir ficha</button></td>
           </tr>`).join("")}
           ${(f.productos || []).length ? `<tr class="subEnt"><td colspan="6" style="text-align:left">
               <span class="subt">Inversión · ${f.productos.length} ${f.productos.length === 1 ? "producto" : "productos"}</span>
-              <span style="float:right"><b>${G.fmtEur(f.productos.reduce((s, p) => s + valorEditado(valorDe(p)), 0))}</b></span></td></tr>
-            ${f.productos.slice().sort((a, b) => valorDe(b) - valorDe(a)).map(p => {
-              const v = valorEditado(valorDe(p));
+              <span style="float:right"><b>${enEur(f.productos.reduce((s, p) => s + valorEditado(valorEur(p)), 0))}</b></span></td></tr>
+            ${f.productos.slice().sort((a, b) => valorEur(b) - valorEur(a)).map(p => {
+              const v = valorEditado(valorEur(p));
               const pct = f.total ? v / f.total : 0;
               return `<tr class="filaProd">
                 <td style="text-align:left"><i class="pt" style="background:${color(p)}"></i>${esc(p.corto || p.nombre)}</td>
                 <td style="text-align:left" class="subt">${esc(p.tipo || p.tipoClave || "")}</td>
-                <td class="subt">—</td><td>${G.fmtEur(v)}</td>
+                <td class="subt">—</td><td>${enNativa(v, p.moneda)}</td>
                 <td class="subt">${G.fmtPct(pct, 1)} de la entidad</td>
                 <td class="acc"><button data-acc="fichaProducto" data-id="${escAttr(p.id)}">Abrir ficha</button></td>
               </tr>`;
