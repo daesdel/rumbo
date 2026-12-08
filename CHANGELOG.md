@@ -15,6 +15,43 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V1.29 — 8 de diciembre de 2026
+
+**Los movimientos se anotan con el importe bruto**, como viene en el extracto del bróker, y la
+app calcula el neto. Antes había que restar comisiones e impuestos de cabeza.
+
+### Formulario
+
+- **«Importe total (bruto)»** más **Impuesto** y **Comisión** por separado. El impuesto ya se
+  pide también en compras y ventas (una compra puede llevar sellos o Tobin; una venta,
+  retención).
+- **Cálculo a la vista** mientras escribes, con el signo de cada tipo:
+  `100 € + 5 € comisión + 1 € impuesto = **106 €** neto` (compra) ·
+  `100 € − 5 € comisión − 1 € impuesto = **94 €** neto` (venta, dividendo, interés).
+- **Se sigue guardando el NETO** en `importe`, que es lo que mueve el saldo de la cuenta, y
+  `impuestos` y `comision` aparte. **El motor no cambia**: sigue calculando con el neto.
+- **Al editar**, el campo muestra el **bruto** deducido del neto guardado (y de las
+  comisiones/impuestos), así que abrir y guardar no altera nada.
+- El «precio por unidad» del pie usa el neto, como antes.
+
+### Tabla de movimientos
+
+- Columnas nuevas: **Importe (bruto) | Impuesto | Comisión | Total (neto)**. La antigua
+  «Importe original» pasa a llamarse **«Original (neto)»**.
+- Los movimientos viejos se ven bien: el bruto se deduce del neto guardado. En los que no
+  tienen bruto (depósito, retirada, transferencia, cambio de divisa, comisión, impuesto,
+  traspaso) se enseña «—».
+
+### Verificación
+
+- **319 tests** verdes · `node --check` OK · **0 errores de consola**.
+- Compra 100 + 5 + 1 → guardado **106** · Venta 100 − 5 − 1 → **94** · Dividendo 10 − 2 → **8**
+  · Interés 10 − 2 → **8**.
+- **1329 filas** de la tabla revisadas: **0 descuadres** entre bruto, impuesto, comisión y neto.
+  629 sin bruto, todas de tipos que no lo tienen.
+
+---
+
 ## V1.28 — 7 de diciembre de 2026
 
 **La pestaña Cuentas enseña cada cosa en su moneda.** Antes todas las cuentas salían en euros y

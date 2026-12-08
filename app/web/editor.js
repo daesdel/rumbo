@@ -598,6 +598,26 @@
     : { efectivo: "Efectivo", banco: "Banco", broker: "Bróker", fondo: "Fondo / gestión",
         pension: "Plan de pensiones", cripto: "Cripto", otro: "Otro" };
   const etqTipoCuenta = c => tiposCuenta()[c.tipo] || c.tipo || "Efectivo";
+  /** Tipos cuyo importe guardado es el NETO de una operación con impuestos y comisión. */
+  const CON_BRUTO = ["compra", "venta", "dividendo", "interes", "entrega"];
+  /** El importe BRUTO de un movimiento (lo que dice la operación antes de impuestos
+      y comisiones), calculado desde el neto guardado. En EUR, como está guardado. */
+  function brutoDe(m) {
+    const imp = Number(m.importe) || 0;
+    if (!CON_BRUTO.includes(m.tipo)) return imp;
+    const extra = (Number(m.impuestos) || 0) + (Number(m.comision) || 0);
+    return m.tipo === "compra" ? imp - extra : imp + extra;
+  }
+  /** El bruto en la moneda en la que se anotó el movimiento. */
+  function brutoMostrado(m, tc) {
+    const r = !tc || tc === 1 ? 1 : tc;
+    if (m.monedaOriginal && m.monedaOriginal !== "EUR" && m.importeOriginal != null) {
+      const extra = ((Number(m.impuestos) || 0) + (Number(m.comision) || 0)) / r;
+      return m.tipo === "compra" ? m.importeOriginal - extra : m.importeOriginal + extra;
+    }
+    return brutoDe(m);
+  }
+
   const enCuenta = (m, cid, mon) => {           // el dinero que este movimiento mueve
     const s = efectoDe(m, cid);
     const x = s ? importeEn(m, mon) : null;
@@ -827,15 +847,18 @@
       const original = m.monedaOriginal && m.monedaOriginal !== "EUR" && m.importeOriginal != null
         ? `${num(m.importeOriginal, 2)} ${esc(m.monedaOriginal)}` : "—";
       const etqCuenta = `${c ? c.nombre : "—"}${cp ? ` ⇄ ${cp.nombre}` : ""}`;
-      // Lo retenido y lo cobrado aparte, para poder consultarlo sin abrir el movimiento.
-      const aparte = [m.impuestos ? `Impuestos ${eur(m.impuestos)}` : "",
-                      m.comision ? `Comisión ${eur(m.comision)}` : ""].filter(Boolean).join(" · ");
+      // Bruto (lo que dice la operación) y neto (lo que mueve la cuenta). Solo hay
+      // bruto en los tipos que llevan impuestos o comisiones aparte.
+      const bruto = CON_BRUTO.includes(m.tipo) ? brutoDe(m) : null;
       return `<tr><td>${fecha(m.fecha)}</td><td style="text-align:left">${p ? `<i class="pt" style="background:var(--s${p.slot || 1})"></i>` : ""}${esc(nombre(p))}</td>
         <td style="text-align:left">${esc(E.tiposMov[m.tipo] || m.tipo)}</td>
         <td style="text-align:left" class="subt" title="${esc(etqCuenta)}">${esc(etqCuenta)}</td>
         <td style="text-align:left">${esc(pr ? pr.nombre : (m.propietario || "—"))}</td>
         <td>${m.unidades ? num(m.unidades) : "—"}</td>
-        <td class="${m.tipo === "compra" || m.tipo === "comision" ? "" : "pos"}"${aparte ? ` title="${esc(aparte)}"` : ""}>${eur(m.importe)}</td>
+        <td class="${bruto == null ? "subt" : ""}">${bruto == null ? "—" : eur(bruto)}</td>
+        <td class="subt">${m.impuestos ? eur(m.impuestos) : "—"}</td>
+        <td class="subt">${m.comision ? eur(m.comision) : "—"}</td>
+        <td class="${m.tipo === "compra" || m.tipo === "comision" ? "" : "pos"}">${eur(m.importe)}</td>
         <td class="subt">${original}</td>
         <td>${precio ? num(precio) + " €" : "—"}</td>
         <td class="nota" title="${esc(m.nota)}">${esc(m.nota || "")}</td>
@@ -855,9 +878,13 @@
         <button class="btn prim" data-acc="nuevoMov">+ Añadir movimiento</button></header>
       ${filas ? `<div class="tablaEnv alto"><table class="dt"><thead><tr><th>Fecha</th><th style="text-align:left">Producto</th>
         <th style="text-align:left">Tipo</th><th style="text-align:left">Cuenta</th><th style="text-align:left">Propietario</th>
-        <th>Unidades</th><th>Importe (EUR)</th><th>Importe original</th><th>Precio por unidad</th>
+        <th>Unidades</th>
+        <th title="Lo que dice la operación, antes de impuestos y comisiones">Importe (bruto)</th>
+        <th>Impuesto</th><th>Comisión</th>
+        <th title="Lo que de verdad mueve el saldo de la cuenta: bruto + impuesto + comisión en una compra; bruto − impuesto − comisión en una venta, dividendo o interés">Total (neto)</th>
+        <th>Original (neto)</th><th>Precio por unidad</th>
         <th style="text-align:left">Nota</th>${cU ? `<th title="Cómo queda el saldo de ${esc(cU.nombre)} después de cada movimiento. Cuadra con su saldo de ese día.">Saldo</th>` : ""}<th></th></tr></thead><tbody>${filas}</tbody></table></div>
-        <p class="subt" style="margin-top:10px">${movs.length} movimientos · el importe original es el de la moneda en la que se hizo la operación (si fue en dólares, verás los dólares); el resto está convertido a euros con el cambio de ese día.${cU
+        <p class="subt" style="margin-top:10px">${movs.length} movimientos · el importe bruto es lo que dice la operación y el **neto** es lo que mueve el saldo de la cuenta (en una compra, el bruto más impuesto y comisión; en una venta, un dividendo o un interés, el bruto menos lo retenido). «Original» es el neto en la moneda en la que se hizo la operación; el resto está convertido a euros con el cambio de ese día.${cU
           ? ` · la columna «Saldo» es el de <b>${esc(cU.nombre)}</b> después de cada movimiento, calculado con <b>todos</b> sus movimientos (no solo los que estén filtrados).` : ""}</p>`
         : '<p class="subt">No hay movimientos todavía.</p>'}</section>`;
   }
@@ -866,11 +893,11 @@
   const SUFIJO_MON = { EUR: "€", USD: "$", GBP: "£", JPY: "¥", CHF: "CHF", CAD: "CA$",
                        AUD: "A$", SEK: "kr", NOK: "kr", DKK: "kr", PLN: "zł", CZK: "Kč" };
   const AYUDA_IMPORTE = {
-    compra: "Lo que salió de tu cuenta, con las comisiones incluidas.",
-    venta: "Lo que te ingresaron, ya descontadas las comisiones.",
+    compra: "Lo que pagaste por los títulos, antes de comisiones e impuestos: el neto lo calcula la app.",
+    venta: "Lo que valían los títulos, antes de descontar comisiones e impuestos.",
     entrega: "Coste asignado a los títulos que entran (escisión o entrega). Si ha sido gratis, déjalo en 0.",
-    dividendo: "Lo que te ingresaron por el dividendo o el cupón, con la retención y las comisiones ya descontadas: es lo que llega a tu cuenta.",
-    interes: "Lo que te ingresaron por el interés, con la retención (si la hubo) ya descontada: es lo que llega a tu cuenta.",
+    dividendo: "El dividendo bruto, antes de la retención y las comisiones: el neto es lo que llega a tu cuenta.",
+    interes: "El interés bruto, antes de la retención: el neto es lo que llega a tu cuenta.",
     comision: "Comisiones sueltas, como la de custodia. Las de compra y venta ya van dentro de su importe.",
     cambio_divisa: "Dinero que sale de una cuenta en una moneda y entra en otra en la suya: "
       + "lo que sale por el tipo de cambio que pongas.",
@@ -1273,12 +1300,12 @@
         ${campo("Fecha", `<input type="date" name="fecha" max="${hoy()}">`)}
         ${campo("Unidades", '<input name="unidades" inputmode="decimal" placeholder="0">', "participaciones, acciones…", "siUnid")}
         ${campo("Moneda", `<select name="moneda">${monedas.map(k => `<option value="${k}">${k}</option>`).join("")}</select>`, "del importe")}
-        ${campo("Importe total", '<div class="conSufijo"><input name="importe" inputmode="decimal" placeholder="0,00"><span>€</span></div>', "en la moneda elegida")}
-        ${campo("Impuestos retenidos", '<div class="conSufijo"><input name="impuestos" inputmode="decimal" placeholder="0,00"><span>€</span></div>', "lo que retuvieron: el importe ya es lo que llega", "siImp")}
+        ${campo("Importe total (bruto)", '<div class="conSufijo"><input name="importe" inputmode="decimal" placeholder="0,00"><span>€</span></div>', "antes de impuestos y comisiones, en la moneda elegida")}
+        ${campo("Impuesto", '<div class="conSufijo"><input name="impuestos" inputmode="decimal" placeholder="0,00"><span>€</span></div>', "aparte del bruto: se descuenta (o se suma, en una compra)", "siImp")}
         ${campo("Coste salido de", `<select name="productoOrigen"><option value="">— Ninguno: es coste nuevo —</option>${cotizables.map(p =>
           `<option value="${esc(p.id)}">${esc(nombre(p))}</option>`).join("")}</select>`,
           "escisión: de qué activo se resta el coste", "ancho siEntrega")}
-        ${campo("Comisión", '<div class="conSufijo"><input name="comision" inputmode="decimal" placeholder="0,00"><span>€</span></div>', "ya incluida en el importe", "siCom")}
+        ${campo("Comisión", '<div class="conSufijo"><input name="comision" inputmode="decimal" placeholder="0,00"><span>€</span></div>', "aparte del bruto: se descuenta (o se suma, en una compra)", "siCom")}
         <div class="siCambio ancho" hidden>
           <div class="fila">
             ${campo("Tipo de cambio", '<input name="tcCambio" inputmode="decimal" placeholder="0,9234">', "lo que vale 1 unidad de la moneda que sale")}
@@ -1293,7 +1320,8 @@
       <label class="interruptor siVincula" hidden><input type="checkbox" name="vincular"><span class="pista"></span>
         <span><b>Vincular «<span id="mVincNombre"></span>» a esta cuenta</b>
           <small>Sus próximas compras, ventas y dividendos usarán esta cuenta automáticamente.</small></span></label>
-      <div class="resumen"><div><div id="mCuentaMov" class="movCta"></div><span id="mAyuda"></span></div><b id="mPrecio"></b></div>`,
+      <div class="resumen"><div><div id="mCuentaMov" class="movCta"></div><span id="mAyuda"></span>
+        <div id="mNeto" class="resumenCambio"></div></div><b id="mPrecio"></b></div>`,
     async f => {
       const d = campos(f);
       if (!nuevo) d.id = m.id;
@@ -1313,6 +1341,15 @@
         d.comisionMoneda = d.comMoneda || "origen";
         d.moneda = d.monedaSalida;      // el importe que se manda es el que SALE
         delete d.tcCambio; delete d.impEntrada; delete d.comMoneda;
+      }
+      // Lo que se escribe es el BRUTO: se guarda el NETO, que es lo que mueve el saldo
+      // de la cuenta. En una compra las comisiones y los impuestos SUMAN (salen de tu
+      // bolsillo); en una venta, un dividendo o un interés RESTAN de lo cobrado.
+      if (["compra", "venta", "dividendo", "interes"].includes(d.tipo)) {
+        const bruto = aNumero(d.importe) || 0;
+        const impt = aNumero(d.impuestos) || 0;
+        const com = aNumero(d.comision) || 0;
+        d.importe = d.tipo === "compra" ? bruto + impt + com : bruto - impt - com;
       }
       const hayVinculo = !f.querySelector(".siVincula").hidden && f.elements.vincular.checked;
       d.vincular = hayVinculo ? "1" : "";
@@ -1341,7 +1378,7 @@
       fecha: copia ? hoy() : m.fecha,
       impuestos: m.impuestos != null ? decimal(m.impuestos) : "",
       unidades: decimal(m.unidades || ""),
-      importe: decimal(tcMov !== 1 && m.importeOriginal != null ? m.importeOriginal : m.importe),
+      importe: decimal(brutoMostrado(m, tcMov)),
       comision: decimal(m.comision != null && m.comision !== ""
         ? (tcMov !== 1 ? Math.round((m.comision / tcMov) * 100) / 100 : m.comision) : m.comision) });
     // La moneda sigue a la cuenta/producto salvo que el usuario la cambie (o salvo
@@ -1405,7 +1442,9 @@
       // Impuestos y comisión en lo que los puede traer: compras, ventas,
       // dividendos e intereses (en un dividendo o un interés, si los hay).
       const esRenta = t === "dividendo" || t === "interes";
-      f.querySelector(".siImp").hidden = !esRenta;
+      // El impuesto se pide en todo lo que lleva bruto: una compra puede llevar
+      // impuesto (sellos, Tobin), y una venta, retención.
+      f.querySelector(".siImp").hidden = !["compra", "venta", "dividendo", "interes"].includes(t);
       // La comisión también hace falta en un cambio de divisa: se resta de un lado.
       f.querySelector(".siCom").hidden = !(t === "compra" || t === "venta" || esRenta
                                            || t === "cambio_divisa");
@@ -1475,11 +1514,25 @@
           mCta.textContent = "";
         }
       }
-      const u = leeNum(f.elements.unidades.value), imp = leeNum(f.elements.importe.value);
+      const u = leeNum(f.elements.unidades.value), bruto = leeNum(f.elements.importe.value) || 0;
       const com = leeNum(f.elements.comision.value) || 0;
+      const impt = leeNum(f.elements.impuestos.value) || 0;
+      // El importe que se escribe es el BRUTO; el neto (lo que de verdad se mueve en la
+      // cuenta) se calcula aquí y es lo que se guarda.
+      const neto = t === "compra" ? bruto + com + impt : bruto - com - impt;
+      const cajaNeto = $("#mNeto");
+      if (cajaNeto) {
+        if (["compra", "venta", "dividendo", "interes"].includes(t) && bruto > 0) {
+          const signo = t === "compra" ? "+" : "−";
+          const partes = [`${num(bruto, 2)} ${suf}`];
+          if (com) partes.push(`${signo} ${num(com, 2)} ${suf} comisión`);
+          if (impt) partes.push(`${signo} ${num(impt, 2)} ${suf} impuesto`);
+          cajaNeto.innerHTML = `${partes.join(" ")} = <b>${num(neto, 2)} ${suf}</b> neto`;
+        } else cajaNeto.textContent = "";
+      }
       $("#mPrecio").textContent = t === "entrega" && u > 0
-        ? `${num(imp / u)} ${suf} / unidad asignado`
-        : conUnid && u > 0 && imp > 0 ? `${num((imp - com) / u)} ${suf} / unidad` : "";
+        ? `${num(bruto / u)} ${suf} / unidad asignado`
+        : conUnid && u > 0 && bruto > 0 ? `${num((neto - com) / u)} ${suf} / unidad` : "";
     };
     f.oninput = ajusta;
     f.onchange = ajusta;
