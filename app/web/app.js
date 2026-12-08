@@ -2939,6 +2939,11 @@
     // así que no se usa `valorDe` (que convierte si el interruptor global está en $).
     const nf2 = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const enEur = v => nf2.format(v == null ? 0 : v) + " €";
+    // La moneda del resumen es la del FILTRO: con «Global» hay que sumar monedas
+    // distintas, así que va en EUR; con «USD» todo lo que se ve está en dólares y
+    // enseñar euros debajo parecía un error de símbolo.
+    const monResumen = estado.mon === "USD" ? "USD" : "EUR";
+    const enRes = v => enNativa(v, monResumen);
     // Dólares por euro, en crudo: `fxEn()` devuelve 1 cuando la vista está en euros
     // (ahí se usa para no convertir), y aquí hace falta el cambio de verdad.
     const fxUsd = (() => {
@@ -2999,17 +3004,19 @@
         <th>Total</th><th>Cuentas</th></tr></thead><tbody>
         ${filas.map(f => `<tr class="${marca(f).trim()}" ${clicEnt(f)}>
           <td style="text-align:left" class="nom">${filtro === f.ent ? "● " : ""}${esc(f.ent)}</td>
-          <td>${enEur(f.efectivo)}</td>
-          <td>${enEur(f.inversion + f.sueltos.reduce((s, p) => s + valorEditado(valorEur(p)), 0))}</td>
-          <td><b>${enEur(f.total)}</b></td>
+          <td>${enRes(f.efectivo)}</td>
+          <td>${enRes(f.inversion + f.sueltos.reduce((s, p) => s + valorEditado(valorEur(p)), 0))}</td>
+          <td><b>${enRes(f.total)}</b></td>
           <td>${f.cuentas.length || "—"}</td></tr>`).join("")}
       </tbody><tfoot><tr><td style="text-align:left"><b>Total</b></td>
-        <td>${enEur(filas.reduce((s, f) => s + f.efectivo, 0))}</td>
-        <td>${enEur(filas.reduce((s, f) => s + f.inversion + f.sueltos.reduce((s2, p) => s2 + valorEditado(valorEur(p)), 0), 0))}</td>
-        <td><b>${enEur(total)}</b></td>
+        <td>${enRes(filas.reduce((s, f) => s + f.efectivo, 0))}</td>
+        <td>${enRes(filas.reduce((s, f) => s + f.inversion + f.sueltos.reduce((s2, p) => s2 + valorEditado(valorEur(p)), 0), 0))}</td>
+        <td><b>${enRes(total)}</b></td>
         <td>${filas.reduce((s, f) => s + f.cuentas.length, 0)}</td></tr></tfoot></table></div>
       <p class="nota" style="margin-top:10px">Efectivo + inversión de todos los brokers = el patrimonio que ves en
-      «Patrimonio». Las cuentas y los productos responden a los filtros de propietario y moneda de arriba
+      «Patrimonio». Los totales van en <b>${monResumen === "USD" ? "dólares" : "euros"}</b>, la moneda del filtro${
+        monResumen === "EUR" ? " (con «Global» hay que sumar monedas distintas)" : ""}; cada fila, en la suya.
+      Las cuentas y los productos responden a los filtros de propietario y moneda de arriba
       (con una persona elegida, «compartido» no entra, igual que en Mis datos).</p></section>`;
 
     const visiblesFilas = filtro ? filas.filter(f => f.ent === filtro) : filas;
@@ -3025,7 +3032,7 @@
             <span class="flecha">${filtro === f.ent ? "▾" : "▸"}</span><span class="nom">${esc(f.ent)}</span>
             <span class="cuentaMini"> · ${f.cuentas.length} ${f.cuentas.length === 1 ? "cuenta" : "cuentas"}${
               f.sueltos.length ? ` · ${f.sueltos.length} producto${f.sueltos.length === 1 ? "" : "s"} sin cuenta` : ""}</span>
-          </td><td style="text-align:right"><b>${G.fmtEur(f.total)}</b></td></tr>
+          </td><td style="text-align:right"><b>${enRes(f.total)}</b></td></tr>
           ${f.cuentas.map(({ c, saldo }) => `<tr>
             <td style="text-align:left">${esc(c.nombre)}</td>
             <td style="text-align:left" class="subt">${esc(c.tipo || "")}</td>
@@ -3037,7 +3044,7 @@
           </tr>`).join("")}
           ${(f.productos || []).length ? `<tr class="subEnt"><td colspan="6" style="text-align:left">
               <span class="subt">Inversión · ${f.productos.length} ${f.productos.length === 1 ? "producto" : "productos"}</span>
-              <span style="float:right"><b>${enEur(f.productos.reduce((s, p) => s + valorEditado(valorEur(p)), 0))}</b></span></td></tr>
+              <span style="float:right"><b>${enRes(f.productos.reduce((s, p) => s + valorEditado(valorEur(p)), 0))}</b></span></td></tr>
             ${f.productos.slice().sort((a, b) => valorEur(b) - valorEur(a)).map(p => {
               const v = valorEditado(valorEur(p));
               const pct = f.total ? v / f.total : 0;

@@ -15,6 +15,31 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V1.30 — 8 de diciembre de 2026
+
+**Los totales de la pestaña Cuentas van en la moneda del filtro.** En V1.28 se dejaron siempre
+en euros para poder sumar monedas distintas, pero al filtrar por **USD** las filas salían en
+dólares y el resumen en euros: parecía un error de símbolo o que el filtro no se respetaba.
+
+- **Filtro Global → EUR** (hay que sumar monedas distintas). **EUR → EUR. USD → USD.**
+- Se aplica a **todo lo que suma**: la tabla resumen por broker (Efectivo, Inversión, Total),
+  la **cabecera del grupo** («Revolut · 3 cuentas → 12.429,87 USD»), el **subtotal de
+  inversión** («Inversión · 8 productos → 12.429,87 USD») y el **pie** de la tabla.
+- Con el filtro USD **no queda ni un «€»** en el resumen ni en los subtotales.
+- Las **filas individuales** de cuentas y productos siguen en su moneda nativa (no se tocan).
+- La nota al pie dice en qué moneda van los totales y por qué con «Global» es en euros.
+
+### Verificación
+
+- **319 tests** verdes · `node --check` OK · **0 errores de consola**.
+- **Global**: pie 27.912,24 € / 45.329,23 € / 73.241,47 € — todo en € (21 símbolos, 0 USD).
+- **EUR**: pie 27.841,55 € / 27.019,18 € / 54.860,73 € — todo en €.
+- **USD**: pie **76,81 USD / 19.895,74 USD / 19.972,55 USD**; cabecera «Revolut · 3 cuentas →
+  **12.429,87 USD**»; subtotal «Inversión · 8 productos → **12.429,87 USD**»; **0 «€»** en el
+  resumen y en el detalle.
+
+---
+
 ## V1.29 — 8 de diciembre de 2026
 
 **Los movimientos se anotan con el importe bruto**, como viene en el extracto del bróker, y la
