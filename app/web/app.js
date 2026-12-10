@@ -2958,6 +2958,14 @@
       const n = m === "USD" ? (v == null ? 0 : v) * fxUsd : v;
       return nf2.format(n == null ? 0 : n) + " " + m;
     };
+    /** Un valor que YA viene en su moneda: se escribe tal cual, sin convertir.
+        Es el caso del saldo de una cuenta (`c.saldo` es nativo). `enNativa` es para
+        lo que llega en euros y hay que pasar a la moneda de la fila: si se le da un
+        saldo nativo lo convierte dos veces (83,19 USD → 89,51 USD). */
+    const enSuMoneda = (v, mon) => {
+      const m = (mon || "EUR").toUpperCase();
+      return nf2.format(v == null ? 0 : v) + " " + (m === "EUR" ? "€" : m);
+    };
     const valorEur = p => {
       const pv = precioVivo();
       if (pv && p.id === pv.id) return pv.titulos * pv.precio;   // EUR
@@ -3038,7 +3046,7 @@
             <td style="text-align:left" class="subt">${esc(c.tipo || "")}</td>
             <td class="subt">${esc((c.moneda || "EUR").toUpperCase())}</td>
             <td class="${c.saldo == null ? "subt" : c.saldo < 0 ? "neg" : ""}">${c.saldo == null
-              ? "sin saldo" : enNativa(c.saldo, c.moneda)}</td>
+              ? "sin saldo" : enSuMoneda(c.saldo, c.moneda)}</td>
             <td style="text-align:left" class="subt">${esc(nombrePropietario(c.propietario))}</td>
             <td class="acc"><button data-acc="fichaCuenta" data-id="${escAttr(c.id)}">Abrir ficha</button></td>
           </tr>`).join("")}

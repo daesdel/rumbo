@@ -15,6 +15,33 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V1.32 — 10 de diciembre de 2026
+
+**El saldo de una cuenta es el mismo en todas las vistas.** FREEDOM DOLAR mostraba **83,19 USD**
+en Mis datos y en su ficha, pero **89,51 USD** en la pestaña Cuentas.
+
+- **La causa**: la fila de la cuenta pasaba `c.saldo` —que ya viene en su moneda— por
+  `enNativa()`, que convierte de euros a dólares. Resultado: **83,19 × 1,075963 = 89,51**.
+  Lo introduje en V1.28 al cambiar `G.fmtEur` por `enNativa` para arreglar el símbolo: con las
+  cuentas en dólares a cero no se notó (0 × 1,076 = 0).
+- **El fix**: `enSuMoneda(v, mon)`, que escribe el valor **tal cual** con su moneda, y la fila
+  de la cuenta lo usa. `enNativa` se queda para los **productos**, cuyo valor sí llega en euros
+  y hay que convertir.
+- **Sin tocar** el motor, los totales, `saldoEur` ni los datos: no hay migración.
+
+### Verificación
+
+- **319 tests** verdes · `node --check` OK · **0 errores de consola**.
+- **FREEDOM DOLAR**: 83,19 USD en las tres vistas (Mis datos → Cuentas, pestaña Cuentas y ficha,
+  «anotado el 10/12/2026»).
+- **FREEDOM EURO**: 48,50 € en las tres.
+- **REVOLUT_DOLARES**: 0,00 USD · **REVOLUT_USD**: sin saldo (no tiene valoración).
+- **Freedom**: efectivo 125,82 € · inversión 8.833,09 € · **total 8.958,91 €**.
+- **Pie de la tabla = patrimonio** (72.621,23 €, el mismo que el hero).
+- Las 17 cuentas revisadas una a una en la pestaña: cada una en su moneda.
+
+---
+
 ## V1.31 — 10 de diciembre de 2026
 
 **La moneda de una cuenta o producto sale de él, no de un euro escrito a mano.** Al anotar el
