@@ -892,6 +892,22 @@
   // Sufijo que se enseña junto al importe según la moneda elegida.
   const SUFIJO_MON = { EUR: "€", USD: "$", GBP: "£", JPY: "¥", CHF: "CHF", CAD: "CA$",
                        AUD: "A$", SEK: "kr", NOK: "kr", DKK: "kr", PLN: "zł", CZK: "Kč" };
+  /** El sufijo de la moneda de un producto (o de su cuenta, si es de efectivo). */
+  const sufijoMoneda = p => {
+    const m = ((p && p.moneda) || "EUR").toUpperCase();
+    return SUFIJO_MON[m] || m;
+  };
+  /** Un valor de ESE producto, en SU moneda: «77,38 USD», no «77,38 €». En una tabla
+      se escribe la moneda (como en la ficha de la cuenta, «77,38 USD»); el símbolo
+      se reserva para los campos de escritura, donde hay poco sitio.
+      Lo anotado de una cuenta en dólares es dólares; el euro es la conversión. */
+  const valorConMoneda = (v, p) => {
+    const m = ((p && p.moneda) || "EUR").toUpperCase();
+    if (v == null) return "—";
+    // Dinero: siempre dos decimales («0,00 €», no «0 €»).
+    const cifra = Number(v).toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return cifra + " " + (m === "EUR" ? "€" : m);
+  };
   const AYUDA_IMPORTE = {
     compra: "Lo que pagaste por los títulos, antes de comisiones e impuestos: el neto lo calcula la app.",
     venta: "Lo que valían los títulos, antes de descontar comisiones e impuestos.",
@@ -1618,9 +1634,9 @@
           <small class="subt">${esc(E.tipos[p.tipo] || "")}${p.entidad ? " · " + esc(p.entidad) : ""}${
             p.moneda && p.moneda !== "EUR" ? " · " + esc(p.moneda) : ""}</small></td>
         <td>${u ? fecha(u.fecha) : '<span class="neg">sin datos</span>'}</td>
-        <td>${u ? eur(u.valor) : "—"}${u && u.auto
+        <td>${u ? valorConMoneda(u.valor, p) : "—"}${u && u.auto
           ? '<span class="subt" title="Saldo calculado con sus movimientos"> · calculado</span>' : ""}</td>
-        ${hayAportado ? `<td>${conAportado ? (u && u.aportado != null ? eur(u.aportado) : "—") : ""}</td>` : ""}
+        ${hayAportado ? `<td>${conAportado ? (u && u.aportado != null ? valorConMoneda(u.aportado, p) : "—") : ""}</td>` : ""}
         <td class="subt">${vals.length ? `${vals.length}${desde ? ` · desde ${fecha(desde)}` : ""}` : "—"}</td>
         <td class="acc">
           <button data-acc="verAnotaciones" data-id="${esc(p.id)}"${vals.length ? "" : " disabled"}
@@ -1904,8 +1920,8 @@
         Hasta que pulses «Guardar valor» no se guarda nada, y el original no se toca.</p>` : ""}
       <div class="rejilla">
         ${campo("Fecha", `<input type="date" name="fecha" max="${hoy()}">`)}
-        ${campo(etiquetaValor(p), '<div class="conSufijo"><input name="valor" inputmode="decimal" placeholder="0,00"><span>€</span></div>')}
-        ${conAportado ? campo("Aportado hasta esa fecha", '<div class="conSufijo"><input name="aportado" inputmode="decimal" placeholder="0,00"><span>€</span></div>', "opcional", "ancho") : ""}
+        ${campo(etiquetaValor(p), `<div class="conSufijo"><input name="valor" inputmode="decimal" placeholder="0,00"><span>${esc(sufijoMoneda(p))}</span></div>`)}
+        ${conAportado ? campo("Aportado hasta esa fecha", `<div class="conSufijo"><input name="aportado" inputmode="decimal" placeholder="0,00"><span>${esc(sufijoMoneda(p))}</span></div>`, "opcional", "ancho") : ""}
       </div>
       <div class="resumen"><span>${conAportado
         ? "Lo aportado es el dinero que llevas metido en total. Si lo anotas, el panel calcula su rentabilidad."
@@ -1933,8 +1949,8 @@
       <div class="listaValores">${lista.map(p => {
         const u = ultimo(p.id);
         return `<label class="filaValor"><span><span class="nm"><i class="pt" style="background:var(--s${p.slot || 1})"></i>${esc(nombre(p))}</span>
-          <small>${u ? `Último: ${eur(u.valor)} el ${fecha(u.fecha)}` : "Sin valores todavía"}</small></span>
-          <span class="conSufijo"><input name="v_${esc(p.id)}" inputmode="decimal" placeholder="${u ? decimal(u.valor) : "0,00"}"><span>€</span></span></label>`;
+          <small>${u ? `Último: ${valorConMoneda(u.valor, p)} el ${fecha(u.fecha)}` : "Sin valores todavía"}</small></span>
+          <span class="conSufijo"><input name="v_${esc(p.id)}" inputmode="decimal" placeholder="${u ? decimal(u.valor) : "0,00"}"><span>${esc(sufijoMoneda(p))}</span></span></label>`;
       }).join("")}</div>
       <div class="resumen"><span>Deja en blanco los que no quieras tocar. Es el gesto de cada mes: abre tu banco y copia los saldos.</span></div>`,
     async f => {

@@ -15,6 +15,40 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V1.31 — 10 de diciembre de 2026
+
+**La moneda de una cuenta o producto sale de él, no de un euro escrito a mano.** Al anotar el
+saldo de una cuenta en dólares (FREEDOM DOLAR) el campo decía «€», y en «Saldos y valores» su
+valor se veía como «77,38 €». El dato era correcto —dólares nativos, 77,38 USD— pero la
+presentación decía otra cosa.
+
+- **`sufijoMoneda(p)` y `valorConMoneda(v, p)`**: la moneda del producto (que para una cuenta de
+  efectivo es la de la cuenta). Nada de modelo, ni migración, ni cálculo.
+- **`formValor`** (modal «Anotar saldo»): el campo y el «aportado» llevan el sufijo de la
+  moneda. `0,00 $` en FREEDOM DOLAR, `0,00 €` en REVOLUT_EUROS.
+- **`vistaSaldos`** (Saldos y valores): el valor y el «aportado» se escriben con la moneda en
+  claro y **dos decimales**: `77,38 USD`, `-0,00 €`.
+- **`todosValores`** («Anotar todos de una vez»): el sufijo de cada campo y el texto
+  «Último: …» con su moneda.
+- El `eur()` genérico **no se toca**: sigue siendo el formateador de referencia en euros.
+
+### Verificación
+
+- **319 tests** verdes · `node --check` OK · **0 errores de consola**.
+- FREEDOM DOLAR (USD): modal **`$`** · Saldos y valores **`77,38 USD`** · Anotar todos **`$`** con
+  «Último: 77,38 USD».
+- REVOLUT_EUROS (EUR), regresión: modal **`€`** · Saldos y valores **`-0,00 €`** · Anotar todos
+  **`€`**.
+- La **ficha** de FREEDOM DOLAR sigue en USD (`Saldo: 77,38 USD`): no se ha tocado.
+
+### Nota
+
+El desvío de 3,81 USD de esa cuenta **no es de cálculo ni de moneda**: el libro cuadra con la
+última valoración automática y la diferencia está en los datos (el dividendo de Costco del
+07/12 o el cambio de divisa del 03/12). Se corrige con el extracto del bróker, en la UI.
+
+---
+
 ## V1.30 — 8 de diciembre de 2026
 
 **Los totales de la pestaña Cuentas van en la moneda del filtro.** En V1.28 se dejaron siempre
