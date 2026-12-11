@@ -15,6 +15,42 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V1.33 — 11 de diciembre de 2026
+
+**La pestaña Cuentas ya no pierde dinero de las cuentas con más de un producto de efectivo.**
+El patrimonio decía 74.510,50 € y la tabla de Cuentas sumaba 1.829,82 € menos.
+
+- **La causa**: `efectivoDeCuenta` buscaba la entrada de `otrosActivos` por `id`
+  (`x.id || x.cuenta`), pero en `otrosActivos` el `id` puede ser el del **producto**
+  (`revolut_fondo_monetario_2`) y la cuenta es la del campo `cuenta`
+  (`revolut_fondo_monetario_dolar`). Esa entrada no casaba con ninguna cuenta y su dinero se
+  caía de la tabla **por los dos lados**: no entraba como efectivo de la cuenta (no la
+  encontraba) ni como producto (los de tipo `efectivo` se saltan a propósito).
+- **El fix**: casar por **cuenta** y **sumar todas** sus entradas (una cuenta puede tener varios
+  productos de efectivo).
+- **Ninguna entrada se queda fuera**: las de `otrosActivos` cuya cuenta no existe van al grupo
+  **«Sin cuenta»**, así que el pie cuadra con el patrimonio **por construcción**.
+- El motor no se toca: el patrimonio ya las contaba bien.
+
+### Verificación
+
+- **319 tests** verdes · `node --check` OK · **0 errores de consola**.
+- **Hero = pie de Cuentas**: 74.336,37 € = 74.336,37 € (antes faltaban 1.829,82 €).
+- `REVOLUT FONDO MONETARIO DÓLAR` (cuenta, USD) aparece con **2.081,38 USD** y su efectivo
+  entra en el grupo de Revolut (1.828,68 €).
+- Con un producto de efectivo de prueba y cuenta inexistente: grupo **«Sin cuenta» 500,00 €**
+  y **pie = hero** (74.836,37 = 74.836,37).
+- Filtro **USD**: el pie va en USD y no queda ningún «€».
+
+### Nota
+
+El otro problema de la sesión (**FREEDOM DOLAR en 83,19 USD** tras el cambio de divisa) **no era
+código**: la anotación manual del 10/12 es del **mismo día** del cambio y el motor respeta el
+saldo anotado a mano («el saldo real del banco manda»). Se corrige desde la UI editando esa
+anotación a 0,00 USD o borrándola.
+
+---
+
 ## V1.32 — 10 de diciembre de 2026
 
 **El saldo de una cuenta es el mismo en todas las vistas.** FREEDOM DOLAR mostraba **83,19 USD**

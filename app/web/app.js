@@ -2931,8 +2931,13 @@
     // (un «producto» por cuenta con saldo). Es justo lo que suma el patrimonio, así
     // que se usa esta fuente y no otra, para que las cuentas cuadren al céntimo.
     const efectivoDeCuenta = cid => {
-      const o = (D.otrosActivos || []).find(x => (x.id || x.cuenta) === cid);
-      return o && o.valor != null ? valorDe(o) : null;
+      // Una cuenta puede tener MÁS DE UN producto de efectivo, y el `id` de la entrada
+      // de `otrosActivos` puede ser el de un PRODUCTO, no el de la cuenta (el enlace
+      // bueno es `cuenta`). Se casa por cuenta y se suman todas sus entradas; buscar
+      // solo por `id` dejaba fuera el dinero de esas cuentas y el pie no cuadraba.
+      const entradas = (D.otrosActivos || []).filter(o => (o.cuenta || o.id) === cid);
+      if (!entradas.length) return null;
+      return entradas.reduce((s, o) => s + (Number(o.valor) || 0), 0);   // en euros
     };
     const valorEditado = v => v == null ? 0 : v;
     // Los totales de esta pestaña van SIEMPRE en EUR (hay que sumar monedas distintas),
@@ -2994,6 +2999,14 @@
         g.inversion += valorEditado(valorEur(p));
       } else grupo("Sin cuenta").sueltos.push(p);
     });
+    // Ninguna entrada de `otrosActivos` se puede quedar fuera: si su cuenta no existe
+    // (o no trae), va a «Sin cuenta» para que la suma siga cuadrando con el patrimonio.
+    const idsTodas = new Set((D.cuentas || []).map(c => c.id));
+    let efectivoSinCuenta = 0;
+    (D.otrosActivos || []).forEach(o => {
+      if (!idsTodas.has(o.cuenta || o.id)) efectivoSinCuenta += Number(o.valor) || 0;
+    });
+    if (efectivoSinCuenta) grupo("Sin cuenta").efectivo += efectivoSinCuenta;
     const sinCuenta = (grupo("Sin cuenta").sueltos || []).reduce((s, p) => s + valorEditado(valorEur(p)), 0);
     const filas = [...grupos.entries()]
       .map(([ent, g]) => ({ ent, ...g, total: g.efectivo + g.inversion + g.sueltos.reduce((s, p) => s + valorEditado(valorEur(p)), 0) }))
