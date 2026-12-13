@@ -60,7 +60,7 @@
     varRango: "30",                 // ventana activa del bloque de variación (30 días)
     rangoFondo: "todo",
     rangoAnual: "todo",
-    rangoCompara: "todo",
+    rangoCompara: "1a",
     rangoComp: "todo",
     vista: "apilado",
     metrica: "patrimonio",          // qué se dibuja en la vista «Total»
@@ -461,6 +461,9 @@
       refs.push({
         id: r.id, nombre: r.nombre, detalle: r.detalle, serie, valor: final,
         tir: xirr(flujosC.concat([{ t: cierre, v: final }])),
+        // Los precios de cada pieza viajan también aquí: sin ellos no se puede
+        // sembrar la comparación de un periodo cuando hay filtros puestos.
+        piezas: piezas,
         aviso: antes ? "Tienes aportaciones anteriores a los precios de esta referencia: " +
                        "para esas se usa su primer precio conocido." : null,
       });
@@ -518,8 +521,45 @@
       for (let i = 0; i < nAp; i++) if (s[i] != null) curvaAp[i] = (curvaAp[i] || 0) + s[i];
     });
     const apConv = convApSerie(curvaAp);
-    const apHoy = apConv[apConv.length - 1];
-    const tuV = convAhora(C.tuValor), refV = convAhora(r.valor);
+    // ---- El periodo manda: la comparación se hace «como si al empezar el periodo
+    // hubieras pasado TODO al índice y siguieras con las mismas aportaciones». ----
+    const nTodo = D.fechas.length;
+    const [i0p, i1p] = ventanaDe(estado.rangoCompara);
+    const esTodo = estado.rangoCompara === "todo";
+    const apDe = i => i >= 0 && i < apConv.length && apConv[i] != null ? apConv[i] : 0;
+    const flujoDe = i => {
+      const a = C.aportado || [];
+      return (a[i] || 0) - (i > 0 ? (a[i - 1] || 0) : 0);
+    };
+    // Capital inicial: el valor al cierre del día anterior al periodo. Con «Todo»
+    // no hay día anterior y vale 0: así salen exactamente las cifras de siempre.
+    const capitalIni = i0p > 0 ? (C.tuya[i0p - 1] || 0) : 0;
+    // Serie sembrada del índice para el periodo (null si no hay precios).
+    let seriePeriodo = null;
+    if (r.piezas && r.piezas.length && i1p >= i0p) {
+      const piezas = r.piezas;
+      const primeros = piezas.map(pz => pz.precios.find(v => v) || null);
+      if (!primeros.some(v => v == null)) {
+        const iBase = Math.max(0, i0p - 1);
+        const prBase = piezas.map((pz, k) => pz.precios[iBase] || primeros[k]);
+        const unidades = piezas.map((pz, k) => capitalIni > 0 ? capitalIni * pz.peso / prBase[k] : 0);
+        const serie = new Array(nTodo).fill(null);
+        for (let i = i0p; i < nTodo; i++) {
+          const prHoy = piezas.map((pz, k) => pz.precios[i] || prBase[k] || primeros[k]);
+          const f = flujoDe(i);
+          if (Math.abs(f) >= 0.005) piezas.forEach((pz, k) => { unidades[k] += f * pz.peso / prHoy[k]; });
+          serie[i] = r2(unidades.reduce((a, u, k) => a + u * prHoy[k], 0));
+        }
+        seriePeriodo = serie;
+      }
+    }
+    // Con «Todo» se usan TAL CUAL los valores del motor: su simulación se hizo con
+    // los flujos sin redondear y reconstruirla aquí daría céntimos de diferencia.
+    // Para el resto de periodos la siembra es la única forma de empezar «desde el
+    // principio del periodo», y ahí sí vale la reconstrucción.
+    const refPeriodo = esTodo ? r.valor : (seriePeriodo ? seriePeriodo[i1p] : r.valor);
+    const apHoy = apDe(i1p) - apDe(i0p - 1);          //aportado NETO del periodo
+    const tuV = convAhora(C.tuValor), refV = convAhora(refPeriodo);
     // En dólares la TIR se recalcula: cada entrada de dinero con el cambio de su día
     // y el valor final con el de hoy. En euros vale la del motor (o la del filtro).
     const flujosTIR = (() => {
@@ -538,21 +578,32 @@
       return t != null ? t : base;
     };
     const difM = tuV - refV;
-    const veredicto = igual ? `Vas prácticamente igual que el ${nom}.`
-      : dif > 0 ? `Vas ${G.fmtEur(Math.abs(difM))} por delante del ${nom} (${G.fmtPctSigno(pct, 1)}).`
-      : `Con el ${nom} tendrías ${G.fmtEur(Math.abs(difM))} más (${G.fmtPctSigno(-dif / C.tuValor, 1)}).`;
+    // Los dos porcentajes del texto original, con el mismo denominador que tenían:
+    // «por delante» va sobre lo que daría el índice; «tendrías más», sobre lo que
+    // tienes tú. Cambiarlos movería las cifras de «Todo», que deben ser idénticas.
+    const pctRef = refV ? difM / refV : 0;
+    const pctTu = tuV ? -difM / tuV : 0;
+    const veredicto = !esTodo && !seriePeriodo ? "Sin datos para este periodo."
+      : igual ? `Vas prácticamente igual que el ${nom}${esTodo ? "" : " en este periodo"}.`
+      : difM > 0 ? `Vas ${G.fmtEur(Math.abs(difM))} por delante del ${nom}${esTodo ? "" : " en este periodo"} (${G.fmtPctSigno(pctRef, 1)}).`
+      : `Con el ${nom} tendrías ${G.fmtEur(Math.abs(difM))} más${esTodo ? "" : " en este periodo"} (${G.fmtPctSigno(pctTu, 1)}).`;
     const caja = (et, v, extra, cls = "") => `<div class="compCaja ${cls}"><span>${et}</span><b>${v}</b>${extra ? `<small>${extra}</small>` : ""}</div>`;
+    const etqPeriodo = esTodo ? "en todo el periodo" : "en el periodo elegido";
     $("#compTitular").innerHTML =
-      caja("Tú tienes hoy", G.fmtEur(tuV), `TIR ${G.fmtPctSigno(tirDe(C.tuTir, C.tuValor), 1)}`) +
-      caja(`Con el ${nom} tendrías`, G.fmtEur(refV), `TIR ${G.fmtPctSigno(tirDe(r.tir, r.valor), 1)}`) +
-      caja("Has puesto de tu bolsillo", G.fmtEur(apHoy), "compras menos ventas") +
+      caja("Tú tienes hoy", G.fmtEur(tuV),
+           esTodo ? `TIR ${G.fmtPctSigno(tirDe(C.tuTir, C.tuValor), 1)} · valor actual de tu cartera`
+                  : "valor actual de tu cartera (no depende del periodo)") +
+      caja(`Con el ${nom} tendrías`, (!esTodo && !seriePeriodo) ? "—" : G.fmtEur(refV),
+           esTodo ? `TIR ${G.fmtPctSigno(tirDe(r.tir, r.valor), 1)} · ${etqPeriodo}`
+                  : `${etqPeriodo}: con todo tu dinero en el ${nom}`) +
+      caja("Has puesto de tu bolsillo", G.fmtEur(apHoy), `compras menos ventas · ${etqPeriodo}`) +
       caja("Veredicto", veredicto, "", "veredicto");
-    const i0c = desdeIdxDe(estado.rangoCompara);
+    const i0c = i0p;
     G.multiLinea($("#grafComparacion"), {
       fechas: D.fechas.slice(i0c), alto: 300,
       series: [
         { nombre: "Tu cartera", valores: convSerie(C.tuya).slice(i0c), color: G.css("--s1"), destacado: true },
-        { nombre: "Con el " + r.nombre, valores: convSerie(r.serie).slice(i0c), color: G.css("--s2") },
+        { nombre: "Con el " + r.nombre, valores: convSerie(esTodo ? r.serie : (seriePeriodo || r.serie)).slice(i0c), color: G.css("--s2") },
         { nombre: "Tu dinero puesto", valores: apConv.slice(i0c), color: G.css("--tinta3") },
       ],
       formatoY: v => G.fmtEurCorto(v),
@@ -565,6 +616,18 @@
       valoras a mano), con las entradas y salidas de dinero que has anotado, desde el ${G.fmtFecha(C.desde)}:
       las cifras cuadran con las de la pestaña Patrimonio. Sin impuestos ni comisiones de compra.
       ${filtrando() ? "<br><b>Con los filtros de arriba aplicados</b>: solo entran los componentes que estás viendo." : ""}
+      ${(() => {
+        const rangoSel = RANGOS.find(x => x.id === estado.rangoCompara);
+        const diasP = rangoSel && rangoSel.dias;
+        if (diasP && i0p === 0 && (nTodo - 1 - diasP) < 0) {
+          return `<br><b>${esc(rangoSel.et)} es más largo que tu historial:</b> solo hay datos desde el ` +
+                 `${G.fmtFecha(D.fechas[0])}, así que la comparación va de ahí en adelante.`;
+        }
+        if (!esTodo && !seriePeriodo) {
+          return "<br><b>Sin datos para este periodo:</b> no hay precios de esta referencia para esas fechas.";
+        }
+        return "";
+      })()}
       ${r.aviso ? "<br>" + esc(r.aviso) : ""}`;
   }
 
@@ -840,7 +903,7 @@
     estado.rango = "todo";          // Evolución del patrimonio
     estado.rangoFondo = "todo";     // ficha de un producto
     estado.rangoAnual = "todo";     // barras por año natural
-    estado.rangoCompara = "todo";   // tú contra el indexado
+    estado.rangoCompara = "1a";     // tú contra el indexado
     estado.rangoComp = "todo";      // volatilidad, Sharpe y caídas
   }
 

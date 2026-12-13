@@ -15,6 +15,50 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V1.34 — 13 de diciembre de 2026
+
+**La comparación con los índices ya depende del periodo.** Las cuatro cifras eran siempre las
+mismas porque usaban el último punto de la serie completa: el selector solo recortaba la línea
+del gráfico.
+
+- **Siembra del periodo**: para el rango elegido se toma el **capital al cierre del día anterior**
+  (`V0`) y se simula el índice con él más **las aportaciones del periodo** en sus fechas. Es la
+  pregunta útil: *«si al empezar el periodo lo hubiera pasado todo al índice y siguiera con las
+  mismas aportaciones, ¿cuánto tendría hoy?»*.
+- **Las cifras que cambian**: «Con el X tendrías», «Has puesto de tu bolsillo» (neto del periodo)
+  y el veredicto. **«Tú tienes hoy» no cambia** —es el valor de hoy— y ahora lo dice debajo:
+  «valor actual de tu cartera (no depende del periodo)»; las otras dos llevan «en el periodo
+  elegido».
+- **«Todo» sigue dando exactamente lo de antes**: con todo el historial `V0 = 0` y se usan los
+  valores del propio motor (su simulación va con flujos sin redondear). Comprobado A/B contra el
+  código anterior: mismo importe **y mismo porcentaje**.
+- **Gráfico**: la línea «Con el X» es la serie sembrada del periodo, la misma que la tarjeta.
+- **Sin datos suficientes**: si el rango pedido es más largo que el historial, se usa lo que hay y
+  se avisa («3A es más largo que tu historial: solo hay datos desde …»); si no hay precios de esa
+  referencia para el periodo, «—» y «Sin datos para este periodo».
+- **Periodo por defecto: 1A solo en esta tarjeta** (`rangoCompara`). El zoom de Patrimonio
+  (`#segRango`) y el resto de la app siguen en «Todo».
+
+### Arreglo de paso
+
+`comparacionFiltrada` reconstruía las referencias **sin `piezas`** (los precios de cada ETF), así
+que con un filtro de propietario la comparación por periodo no podía simularse y salía «—».
+Ahora las referencias filtradas llevan sus piezas.
+
+### Verificación
+
+- **319 tests** verdes · `node --check` OK · **0 errores de consola**.
+- **1A** (por defecto): 74.392,47 € / 83.224,08 € / 10.039,10 € / +8.831,61 € (+11,9 %).
+- **6M**: 78.899,45 € / 1.925,10 € / +4.506,98 €. **1M**: 75.600,01 € / 509,44 € / +1.207,54 €.
+- **Todo**: 74.392,47 € / 83.350,51 € / 66.983,37 € / +8.958,04 € (+12,0 %) = idéntico al código
+  anterior (A/B con `git stash`).
+- **Índices** (1A): S&P 500 82.990,30 € · 60/40 79.372,95 € · Sin riesgo 75.117,17 €.
+- **Propietario**: Gina 5.327,22 € + David 77.896,86 € = **83.224,08 €** = Total.
+- **Moneda**: en $ 80.181,58 / 89.700,45 / 11.666,77 / +11,9 %.
+- **Historial corto** (copia recortada a jun-2025): con 3A sale la nota del recorte.
+
+---
+
 ## V1.33 — 11 de diciembre de 2026
 
 **La pestaña Cuentas ya no pierde dinero de las cuentas con más de un producto de efectivo.**
