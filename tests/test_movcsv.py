@@ -1133,3 +1133,27 @@ def test_sin_importe_entrante_con_comision_en_destino():
     cfg, eur, usd = _dos_cuentas()
     mov = _cambio_sin_entrada(cfg, eur, usd, salida=100.0, tc=0.95, com=1.0, com_mon="destino")
     assert float(mov["importeEntrada"]) == pytest.approx(100 * 0.95 - 1, abs=0.01)
+
+
+# ------------------------------------------- exportación CSV para la renta
+def test_exportar_csv_y_sus_filtros(cliente):
+    """El CSV para la renta: ejercicio, propietario, cuenta y separador."""
+    cfg = s.cartera()
+    p = cliente.producto
+    pid, cta = p["id"], p["cuenta"]
+    cfg["movimientos"].extend([
+        {"id": "mx1", "fecha": "2025-03-01", "tipo": "compra", "producto": pid, "cuenta": cta,
+         "unidades": 1, "importe": 106.0, "impuestos": 1.0, "comision": 5.0},
+        {"id": "mx2", "fecha": "2026-03-01", "tipo": "compra", "producto": pid, "cuenta": cta,
+         "unidades": 1, "importe": 60.0},
+    ])
+    almacen.guarda(os.path.join(s.DATOS, "cartera.json"), cfg)
+    r = cliente.get("/api/exportar-csv", query_string={"anio": "2025"})
+    texto = r.get_data(as_text=True).lstrip("\ufeff").splitlines()
+    assert r.status_code == 200
+    assert len(texto) - 1 == 1                    # solo el movimiento de 2025
+    assert "01/03/2025;Compra" in texto[1]
+    assert "100,00" in texto[1]                   # bruto: 106 − 1 − 5
+    r2 = cliente.get("/api/exportar-csv", query_string={"anio": "2025", "sep": ","})
+    assert r2.get_data(as_text=True).lstrip("\ufeff").splitlines()[1].startswith("2025-03-01,Compra")
+    assert "movimientos_2025_estandar.csv" in r2.headers["Content-Disposition"]

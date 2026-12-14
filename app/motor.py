@@ -554,7 +554,7 @@ def aplicar_movimientos(p, movs):
                 aviso(f"{p['corto']}: el {f} vendes más unidades de las que tienes. Revisa sus movimientos.")
             realizado += imp - coste
             # El detalle de la venta, para poder enseñar de dónde sale la cifra.
-            ventas.append({"fecha": f, "unidades": round(u - quedan, 6),
+            ventas.append({"id": m.get("id"), "fecha": f, "unidades": round(u - quedan, 6),
                            "cobrado": round(imp, 2), "coste": round(coste, 2),
                            "resultado": round(imp - coste, 2)})
             eventos.append((f, -(u - quedan), -coste))

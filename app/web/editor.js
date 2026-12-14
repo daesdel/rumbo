@@ -418,6 +418,7 @@
         ${campo("Nombre corto", '<input name="corto" maxlength="24">', "para los gráficos")}
         ${campo("Tipo", `<select name="tipo">${opciones(E.tipos, p.tipo)}</select>`)}
         ${campo("ISIN o ticker", '<input name="identificador">', "opcional")}
+        ${campo("País", '<input name="pais" maxlength="2" placeholder="US, FR, ES…">', "opcional: dónde tributa el emisor")}
         ${campo("Banco o bróker", '<input name="entidad">', "opcional")}
         ${campo("Cuenta", `<select name="cuenta"><option value="">— ninguna todavía —</option>${opCuentas()}</select>`, "de sus compras, ventas y dividendos")}
         ${campo("Propietario", `<select name="propietario">${props.map(x =>
@@ -875,6 +876,7 @@
           ${(E.cfg.cuentas || []).map(c => `<option value="${esc(c.id)}"${c.id === E.filtroCuenta ? " selected" : ""}>${esc(c.nombre)}</option>`).join("")}</select>
         <select id="edFiltro" aria-label="Filtrar por producto"><option value="todos">Todos los productos</option>
           ${cotizables.map(p => `<option value="${esc(p.id)}"${p.id === E.filtro ? " selected" : ""}>${esc(nombre(p))}</option>`).join("")}</select>
+        <button class="btn" data-acc="exportarCsv" title="Descargar los movimientos para la declaración de la renta (CSV)">Exportar CSV</button>
         <button class="btn prim" data-acc="nuevoMov">+ Añadir movimiento</button></header>
       ${filas ? `<div class="tablaEnv alto"><table class="dt"><thead><tr><th>Fecha</th><th style="text-align:left">Producto</th>
         <th style="text-align:left">Tipo</th><th style="text-align:left">Cuenta</th><th style="text-align:left">Propietario</th>
@@ -1322,6 +1324,7 @@
           `<option value="${esc(p.id)}">${esc(nombre(p))}</option>`).join("")}</select>`,
           "escisión: de qué activo se resta el coste", "ancho siEntrega")}
         ${campo("Comisión", '<div class="conSufijo"><input name="comision" inputmode="decimal" placeholder="0,00"><span>€</span></div>', "aparte del bruto: se descuenta (o se suma, en una compra)", "siCom")}
+        ${campo("País retención", '<input name="paisRetencion" maxlength="2" placeholder="US, ES…">', "opcional: dónde te retuvieron", "siPaisRet")}
         <div class="siCambio ancho" hidden>
           <div class="fila">
             ${campo("Tipo de cambio", '<input name="tcCambio" inputmode="decimal" placeholder="0,9234">', "lo que vale 1 unidad de la moneda que sale")}
@@ -1393,6 +1396,7 @@
       impEntrada: m.importeEntrada != null ? m.importeEntrada : "",
       fecha: copia ? hoy() : m.fecha,
       impuestos: m.impuestos != null ? decimal(m.impuestos) : "",
+      paisRetencion: m.paisRetencion || "",
       unidades: decimal(m.unidades || ""),
       importe: decimal(brutoMostrado(m, tcMov)),
       comision: decimal(m.comision != null && m.comision !== ""
@@ -1461,6 +1465,7 @@
       // El impuesto se pide en todo lo que lleva bruto: una compra puede llevar
       // impuesto (sellos, Tobin), y una venta, retención.
       f.querySelector(".siImp").hidden = !["compra", "venta", "dividendo", "interes"].includes(t);
+      f.querySelector(".siPaisRet").hidden = !["compra", "venta", "dividendo", "interes"].includes(t);
       // La comisión también hace falta en un cambio de divisa: se resta de un lado.
       f.querySelector(".siCom").hidden = !(t === "compra" || t === "venta" || esRenta
                                            || t === "cambio_divisa");
@@ -2467,6 +2472,46 @@
     $("#bannerVersion").hidden = false;
   }).catch(() => { /* sin internet: no pasa nada */ });
 
+  /* ---------------------------------------------- exportar para la renta */
+  /** Descarga los movimientos en CSV (para el IRPF): ejercicio, propietario, cuenta,
+      producto y separador. Lo genera el servidor (/api/exportar-csv). */
+  function exportarCsv() {
+    const anios = [...new Set((E.cfg.movimientos || []).map(m => (m.fecha || "").slice(0, 4)).filter(Boolean))]
+      .sort().reverse();
+    const props = E.cfg.propietarios || [];
+    const cuentas = E.cfg.cuentas || [];
+    const prods = E.cfg.productos.filter(p => !soloSaldo(p));
+    const f = abreModal("Exportar CSV para la renta", `
+      <div class="rejilla">
+        ${campo("Ejercicio", `<select name="anio"><option value="todos">Todos</option>${anios.map(a =>
+          `<option value="${a}">${a}</option>`).join("")}</select>`, "un año natural para el IRPF")}
+        ${campo("Propietario", `<select name="propietario"><option value="">Todos</option>${props.map(p =>
+          `<option value="${esc(p.id)}">${esc(p.nombre)}</option>`).join("")}</select>`)}
+        ${campo("Cuenta", `<select name="cuenta"><option value="">Todas</option>${cuentas.map(c =>
+          `<option value="${esc(c.id)}">${esc(c.nombre)}</option>`).join("")}</select>`)}
+        ${campo("Producto", `<select name="producto"><option value="">Todos</option>${prods.map(p =>
+          `<option value="${esc(p.id)}">${esc(nombre(p))}</option>`).join("")}</select>`)}
+        ${campo("Separador", `<select name="sep">
+          <option value=";">; — Excel (coma decimal)</option>
+          <option value=",">, — CSV estándar (punto decimal)</option></select>`, "los dos en UTF-8 con BOM", "ancho")}
+      </div>
+      <p class="subt">Una fila por movimiento con fecha, tipo, producto, identificador, cuenta, bróker,
+        propietario, unidades, importe bruto, impuesto, comisión, neto, coste FIFO y resultado de las ventas,
+        moneda y país de la retención. Los filtros de la tabla de arriba no se aplican solos:
+        el diálogo trae los suyos.</p>`,
+    async f => {
+      const d = campos(f);
+      const q = new URLSearchParams();
+      q.set("anio", d.anio || "todos");
+      if (d.propietario) q.set("propietario", d.propietario);
+      if (d.cuenta) q.set("cuenta", d.cuenta);
+      if (d.producto) q.set("producto", d.producto);
+      q.set("sep", d.sep === "," ? "," : ";");
+      location.href = "api/exportar-csv?" + q.toString();
+    }, "Descargar CSV");
+    rellena(f, { anio: "2026" });
+  }
+
   /* ---------------------------------------------- acciones */
   const ACC = {
     empezar,
@@ -2479,6 +2524,7 @@
     importarCsv: soloPropio(id => movimientosCsv(id)),
     borrarProducto: soloPropio(borrarProducto),
     nuevoMov: soloPropio(() => formMovimiento(null)),
+    exportarCsv,
     nuevoMovCuenta: soloPropio(id => formMovimiento(null, null, false, null, { cuenta: id, vista: "cuentas" })),
     nuevoValorCuenta: soloPropio(id => formValor(null, id, false, "cuentas")),
     verCuenta(id) { E.cuenta = id; E.vista = "cuentas"; recuerda.guarda("patrimonio.editor", "cuentas"); pinta(); },

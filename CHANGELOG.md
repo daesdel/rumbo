@@ -15,6 +15,41 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V1.36 — 14 de diciembre de 2026
+
+**Exportación CSV para la declaración de la renta.** Un botón en Mis datos → Movimientos que
+descarga los movimientos con todo lo que hace falta para el IRPF.
+
+- **`/api/exportar-csv`** con filtros: **ejercicio** (un año natural, o todos), **propietario**,
+  **cuenta** y **producto**. Una fila por movimiento.
+- **Columnas**: fecha, tipo, producto, id_producto, identificador (ISIN o ticker), cuenta,
+  contrapartida, broker, propietario, unidades, importe_bruto, impuesto, comision, total_neto,
+  coste_fifo, resultado (de las ventas), moneda, importe_original, tipo_cambio,
+  pais_retencion, pais_retencion_origen y nota.
+- **`;` con coma decimal y BOM** (Excel en español) por defecto, y un **interruptor** para el
+  **CSV estándar** (`,`, punto decimal, fechas ISO) que abre bien en pandas o Google Sheets.
+- **Ventas**: el coste FIFO y el resultado salen ahora en el CSV. Para poder casarlos, las
+  `ventas` del motor llevan el **id del movimiento** (y, si es un cálculo viejo sin id, se
+  emparejan por fecha y unidades).
+- **País**: campos nuevos **`pais`** en el producto (formulario de producto) y
+  **`paisRetencion`** en el movimiento (formulario de movimiento). La columna `pais_retencion`
+  toma el del movimiento, si no el del producto y, si no hay, el que se deduce del ISIN o del
+  ticker — y `pais_retencion_origen` dice cuál de los tres es (`movimiento` / `producto` /
+  `sugerido`), o queda vacío si no se sabe. Solo se rellena si hubo retención.
+
+### Verificación
+
+- **343 tests** verdes (nuevos tests de la exportación: cabecera, separador, BOM, ejercicio,
+  propietario, cuenta, producto, coste FIFO, país, escapado de la nota y endpoint) ·
+  `node --check` OK · **0 errores de consola**.
+- Desde la UI (Playwright): ejercicio 2025 → **899 filas**; todos → **1328**; David → 1273;
+  Trade Republic → 57. Fechas `02/01/2025` y neto `55,90` con `;`; con `,`, `2025-01-02` y
+  `55.90`.
+- País: ACCOR con `pais = FR` → `FR/producto`; una retención de Vylor marcada `US` →
+  `US/movimiento`; el resto, `sugerido` (US / FR / DE / ES).
+
+---
+
 ## V1.35 — 14 de diciembre de 2026
 
 **«Ocultar importes» ya oculta TODO, también la pestaña Cuentas.** El HTML exportado con esa

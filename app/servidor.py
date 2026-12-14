@@ -29,7 +29,7 @@ import copy
 import functools
 from collections import defaultdict
 
-from . import almacen, buscar, exportar, importar, motor, movcsv, plantilla, seguro
+from . import almacen, buscar, exportar, importar, irpf, motor, movcsv, plantilla, seguro
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(RAIZ, "app", "web")
@@ -2045,6 +2045,29 @@ def api_exportar_web():
                            version=version_etiqueta())
     nombre = "patrimonio_sin_importes.html" if ocultar else "patrimonio.html"
     return Response(html.encode("utf-8"), mimetype="text/html",
+                    headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
+
+
+@app.get("/api/exportar-csv")
+def api_exportar_csv():
+    """Los movimientos para la declaración de la renta (CSV).
+
+    ?anio=2025 (o vacío/Todo) · ?propietario=david · ?cuenta=id · ?producto=id
+    ?sep=; (Excel español, por defecto) o ?sep=, (CSV estándar).
+    """
+    cfg = cartera()
+    calc = lee_json(ruta_calculado()) or {}
+    anio = (request.args.get("anio") or "").strip()
+    propietario = (request.args.get("propietario") or "").strip()
+    cuenta = (request.args.get("cuenta") or "").strip()
+    producto = (request.args.get("producto") or "").strip()
+    sep = "," if request.args.get("sep") == "," else ";"
+    texto = irpf.csv_texto(cfg, calc, anio=anio, propietario=propietario,
+                           cuenta=cuenta, producto=producto, sep=sep)
+    nombre = "movimientos_" + anio + ".csv" if anio.isdigit() else "movimientos.csv"
+    if sep == ",":
+        nombre = nombre.replace(".csv", "_estandar.csv")
+    return Response(texto.encode("utf-8-sig"), mimetype="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
 
 

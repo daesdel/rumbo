@@ -174,7 +174,7 @@ def texto(v, maximo=200):
 
 CAMPOS_TEXTO = ("nombre", "corto", "identificador", "codigo", "entidad", "clase", "gestora",
                 "tipoDetalle", "respaldo", "respaldoMoneda", "vivo", "papel",
-                "propietario", "cuenta", "urlFuente")
+                "propietario", "cuenta", "urlFuente", "pais")
 
 
 def guarda_producto(cfg, datos):
@@ -493,7 +493,7 @@ CAMPOS_MOV_EXTRA = ("cuenta", "contrapartida", "propietario", "importeOriginal",
                     "importeSalida", "monedaSalida", "importeEntrada", "monedaEntrada",
                     "comisionMoneda",
                     "monedaOriginal", "tipoCambio", "impuestos", "origen", "fuente", "urlFuente",
-                    "productoOrigen")
+                    "productoOrigen", "paisRetencion")
 
 
 def producto_efectivo_de(cfg, cid):
