@@ -153,3 +153,13 @@ def test_isin_y_sufijos():
     assert irpf.pais_sugerido({"codigo": "AC.PA"}) == "FR"
     assert irpf.pais_sugerido({"codigo": "MSFT", "tipo": "accion"}) == "US"
     assert irpf.pais_sugerido({"codigo": "bitcoin", "tipo": "cripto"}) == ""
+
+
+def test_tipo_de_cambio_con_cuatro_decimales():
+    cfg = {"propietarios": [], "cuentas": [], "productos": [], "movimientos": [
+        {"id": "m1", "fecha": "2025-01-02", "tipo": "compra", "unidades": 1, "importe": 100,
+         "monedaOriginal": "USD", "importeOriginal": 108.3, "tipoCambio": 0.923456}]}
+    txt = irpf.csv_texto(cfg, {}, sep=";")
+    assert lee(txt)[0]["tipo_cambio"] == "0,9235"
+    txt2 = irpf.csv_texto(cfg, {}, sep=",")
+    assert lee(txt2, sep=",")[0]["tipo_cambio"] == "0.9235"

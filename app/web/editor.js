@@ -32,7 +32,9 @@
     if (t.includes(",") || /^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "").replace(",", ".");
     return parseFloat(t);
   };
-  const nombre = p => p ? (p.corto || p.nombre) : "¿?";
+  // Un movimiento sin producto (un interés, una transferencia…) no tiene nombre:
+  // se enseña «—» y no «¿?», que parecía un error de la app.
+  const nombre = p => p ? (p.corto || p.nombre) : "—";
   const prod = id => E.cfg.productos.find(p => p.id === id);
   const cuentaDe = id => (E.cfg.cuentas || []).find(c => c.id === id);
   const opCuentas = () => (E.cfg.cuentas || []).map(c =>

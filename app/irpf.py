@@ -187,7 +187,7 @@ def csv_texto(cfg, calc, anio="", propietario="", cuenta="", producto="", sep=";
             r["propietario"], _unid(r["unidades"], sep),
             _num(r["importe_bruto"], sep), _num(r["impuesto"], sep), _num(r["comision"], sep),
             _num(r["total_neto"], sep), _num(r["coste_fifo"], sep), _num(r["resultado"], sep),
-            r["moneda"], _num(r["importe_original"], sep), _num(r["tipo_cambio"], sep, 6),
+            r["moneda"], _num(r["importe_original"], sep), _num(r["tipo_cambio"], sep, 4),
             r["pais_retencion"], r["pais_retencion_origen"], r["nota"],
         ])
     return buf.getvalue()

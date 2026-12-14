@@ -15,6 +15,37 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V1.37 — 14 de diciembre de 2026
+
+Dos arreglos pequeños de la lista de pendientes; el resto se comprobó y no había que tocar
+nada.
+
+- **«¿?» en la columna Producto**: un movimiento sin producto (interés, transferencia, retirada)
+  muestra **«—»** en vez de «¿?». Era `nombre(p)` devolviendo «¿?» cuando no había producto.
+- **`tipo_cambio` en el CSV**: de 6 decimales a **4** (`0,9707`, no `0,970724`).
+
+### Comprobado, sin cambios
+
+- **Marcadores de venta y dividendo**: ya estaban. El motor emite `p["eventos"]` para **compra,
+  venta y dividendo** (208 / 86 / 14 en los datos reales) y la gráfica pinta triángulo hacia
+  arriba (compra), triángulo hacia abajo (venta) y rombo (dividendo). Verificado en la página
+  contando las formas del SVG (p. ej. Tesla 3 compras + 1 venta; ACCOR 2 + 2 dividendos;
+  Costco 1 + 5 dividendos).
+- **ISIN del Amundi S&P 500 MyInvestor**: ya estaba guardado, **LU0996177720** (Amundi S&P 500
+  Screened INDEX IE Acc, confirmado con la ficha del fondo y Morningstar). No hay que añadirlo.
+- **`revolut_fondo_monetario_2`** no es el duplicado: es el **producto de efectivo** de la cuenta
+  (754 movimientos → 2.081,38 USD; su serie automática coincide al céntimo). El duplicado es el
+  **producto de fondo** `revolut_fondo_monetario`, con 358 valores manuales idénticos a la serie
+  del efectivo. Se propone borrar ese (desde la UI).
+- **3,81 USD de FREEDOM DOLAR**: sigue. El libro da 77,38 USD al 08/12 y el bróker 81,19.
+
+### Verificación
+
+- **332 tests** verdes (nuevo: tipo de cambio con 4 decimales) · `node --check` OK ·
+  **0 errores de consola** · la tabla de movimientos ya no muestra ningún «¿?» (contado: 0).
+
+---
+
 ## V1.36 — 14 de diciembre de 2026
 
 **Exportación CSV para la declaración de la renta.** Un botón en Mis datos → Movimientos que
