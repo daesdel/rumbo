@@ -26,7 +26,7 @@ exportación. El FIFO del motor sigue sin tocarse.
 - **Resumen anual** (sección arriba de la pestaña), con las **casillas orientativas**: ganancias
   y pérdidas (beneficio, pérdida, neto, bloqueada por 2 meses, compensable), dividendos e
   intereses brutos, total RCM, compensaciones aplicadas, **base del ahorro**, retenciones
-  (total, **España vs extranjero** y por país) y las prisas pendientes con su caducidad.
+  (total, **España vs extranjero** y por país) y las pérdidas pendientes con su caducidad.
 - **Exportar resumen fiscal** → `GET /api/exportar-fiscal?anio=…&sep=;|,`: CSV con el resumen
   (una fila por concepto: ejercicio, concepto, importe, caduca, nota), con `;` y coma decimal
   para Excel o `,` y punto para el CSV estándar, **UTF-8 con BOM** (como el de V1.36), más
