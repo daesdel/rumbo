@@ -61,6 +61,7 @@
     rangoFondo: "todo",
     rangoAnual: "todo",
     rangoCompara: "1a",
+    anioFiscal: null,             // año elegido en Fiscalidad (por defecto, el actual)
     rangoComp: "todo",
     vista: "apilado",
     metrica: "patrimonio",          // qué se dibuja en la vista «Total»
@@ -631,6 +632,213 @@
       ${r.aviso ? "<br>" + esc(r.aviso) : ""}`;
   }
 
+  /* ---------------------------------------------- Fiscalidad */
+  // La vista fiscal sale de lo que ya tiene el panel: las ventas FIFO de cada producto
+  // (ventas[]) y las rentas por año (dividendos, intereses y retenciones). Todavía no
+  // hay modelo nuevo: las decisiones manuales (qué pérdida se compensa, país de la
+  // retención, regla de los 2 meses) llegan en las sesiones siguientes.
+  const PAIS_TICKER = { PA: "FR", DE: "DE", F: "DE", MI: "IT", MC: "ES", L: "GB",
+                        MU: "DE", HA: "DE", AS: "NL", BR: "BE", SW: "CH", VX: "CH", LS: "PT" };
+  const PAIS_BROKER = { "Trade Republic": "DE", "MyInvestor": "ES", "ING": "ES" };
+
+  /** País del emisor deducido del ISIN o del ticker (lo mismo que el CSV de la renta). */
+  function paisSugeridoFiscal(p) {
+    const id = String((p && p.identificador) || "").toUpperCase();
+    if (/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(id)) return id.slice(0, 2);
+    const cod = String((p && p.codigo) || "").trim();
+    if (!cod) return "";
+    if (cod.includes(".")) return PAIS_TICKER[cod.split(".").pop().toUpperCase()] || "";
+    const t = (p && p.tipo) || "";
+    return (t === "cripto" || t === "commodity") ? "" : "US";
+  }
+
+  /** Lo que hace falta por año: GPP (ventas), dividendos, intereses y retenciones. */
+  function datosFiscales() {
+    const anios = {};
+    const F = y => (anios[String(y)] = anios[String(y)] || { gpp: 0, ventas: [], div: 0, inte: 0, ret: 0 });
+    (D.productos || []).forEach(p => (p.ventas || []).forEach(v => {
+      const y = String(v.fecha || "").slice(0, 4);
+      if (!y) return;
+      const f = F(y);
+      f.gpp = r2(f.gpp + (Number(v.resultado) || 0));
+      f.ventas.push({ fecha: v.fecha, producto: p, unidades: Number(v.unidades) || 0,
+                      cobrado: Number(v.cobrado) || 0, coste: Number(v.coste) || 0,
+                      resultado: Number(v.resultado) || 0 });
+    }));
+    const r = ((D.rentas || {}).eur) || {};
+    const por = k => ((r[k] && r[k].porAnio) || []);
+    por("dividendos").forEach(x => { F(x.anio).div = Number(x.total) || 0; });
+    por("intereses").forEach(x => { F(x.anio).inte = Number(x.total) || 0; });
+    por("impuestos").forEach(x => { F(x.anio).ret = Number(x.total) || 0; });
+    return anios;
+  }
+
+  /** Arrastre de pérdidas con la regla del IRPF (los 4 años y el 25 % del RCM):
+      un saldo negativo de GPP se compensa primero con el 25 % de los rendimientos de
+      ese año; lo que quede, con los GPP positivos de los 4 años siguientes (del más
+      antiguo al más nuevo) y, si sobra, con el 25 % de su RCM. Pasados 4 años caduca. */
+  function arrastreFiscal(anios) {
+    const claves = Object.keys(anios).map(Number).sort((a, b) => a - b);
+    const pend = [];
+    const paso = {};
+    claves.forEach(y => {
+      const f = anios[String(y)];
+      const rcm = r2(f.div + f.inte);
+      for (let i = pend.length - 1; i >= 0; i--) if (y - pend[i].anio > 4) pend.splice(i, 1);
+      const capRcm = r2(0.25 * Math.max(rcm, 0));
+      let compGpp = 0, compRcm = 0, nueva = 0;
+      if (f.gpp > 0) {
+        for (const p of pend) {
+          const u = Math.min(p.queda, r2(f.gpp - compGpp));
+          if (u <= 0.004) break;
+          p.queda = r2(p.queda - u); compGpp = r2(compGpp + u);
+        }
+        if (compRcm < capRcm) {
+          for (const p of pend) {
+            if (p.queda <= 0.004) continue;
+            const u = Math.min(p.queda, r2(capRcm - compRcm));
+            if (u <= 0.004) break;
+            p.queda = r2(p.queda - u); compRcm = r2(compRcm + u);
+          }
+        }
+      } else if (f.gpp < 0) {
+        nueva = r2(-f.gpp);
+        if (capRcm > 0) {
+          const u = Math.min(nueva, capRcm);
+          nueva = r2(nueva - u); compRcm = u;
+        }
+        if (nueva > 0.004) pend.push({ anio: y, original: nueva, queda: nueva });
+      }
+      for (let i = pend.length - 1; i >= 0; i--) if (pend[i].queda <= 0.004) pend.splice(i, 1);
+      paso[y] = { gpp: f.gpp, rcm, ret: f.ret, capRcm, compGpp, compRcm, nueva,
+                  pend: pend.map(p => ({ anio: p.anio, original: p.original, queda: p.queda })) };
+    });
+    return { claves, paso, pend };
+  }
+
+  function pintaFiscalidad() {
+    const cont = $("#fiscalPanel");
+    if (!cont) return;
+    const porAnio = datosFiscales();
+    const A = arrastreFiscal(porAnio);
+    const actual = Number(String(D.fechaExtracto || "").slice(0, 4)) || A.claves[A.claves.length - 1] || 0;
+    const lista = A.claves.slice();
+    if (!lista.includes(actual)) lista.push(actual);
+    lista.sort((a, b) => b - a);
+    let y = Number(estado.anioFiscal);
+    if (!lista.includes(y)) y = actual;
+    estado.anioFiscal = y;
+    const f = porAnio[String(y)] || { gpp: 0, ventas: [], div: 0, inte: 0, ret: 0 };
+    const s = A.paso[y] || { gpp: f.gpp, compGpp: 0, compRcm: 0, capRcm: 0 };
+    const rcm = r2(f.div + f.inte);
+    const base = r2((Math.max(f.gpp, 0) - s.compGpp) + (rcm - s.compRcm));
+    const caja = (et, v, extra) => `<div class="compCaja"><span>${et}</span><b>${v}</b>` +
+      (extra ? `<small>${extra}</small>` : "") + `</div>`;
+    const secc = (tit, sub, cuerpo) => `<section class="tarjeta"><header><h2>${tit}</h2>` +
+      `<span class="subt">${sub}</span></header>${cuerpo}</section>`;
+    const tabla = (cab, filas, pie) => `<div class="tablaEnv"><table class="dt"><thead><tr>${cab}</tr></thead>` +
+      `<tbody>${filas}</tbody>${pie || ""}</table></div>`;
+
+    const ventas = f.ventas.slice().sort((a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0);
+    const gppTab = tabla(
+      `<th>Fecha</th><th style="text-align:left">Producto</th><th>Unidades</th><th>Cobrado</th>` +
+      `<th>Coste FIFO</th><th>Resultado</th>`,
+      ventas.map(v => `<tr><td>${G.fmtFecha(v.fecha)}</td>` +
+        `<td style="text-align:left">${esc(v.producto.corto || v.producto.nombre)}</td>` +
+        `<td>${G.nfNum.format(v.unidades)}</td><td>${G.fmtEur(v.cobrado)}</td><td>${G.fmtEur(v.coste)}</td>` +
+        `<td class="${v.resultado < 0 ? "neg" : ""}">${G.fmtEurSigno(v.resultado)}</td></tr>`).join(""),
+      `<tfoot><tr><td colspan="5" style="text-align:left"><b>Total ganancias y pérdidas patrimoniales</b></td>` +
+      `<td><b class="${f.gpp < 0 ? "neg" : ""}">${G.fmtEurSigno(f.gpp)}</b></td></tr></tfoot>`);
+
+    const rcmTab = tabla(`<th style="text-align:left">Concepto</th><th>Importe</th>`,
+      `<tr><td style="text-align:left">Dividendos brutos</td><td>${G.fmtEur(f.div)}</td></tr>` +
+      `<tr><td style="text-align:left">Intereses brutos</td><td>${G.fmtEur(f.inte)}</td></tr>` +
+      `<tr><td style="text-align:left"><b>Total rendimientos del capital mobiliario</b></td><td><b>${G.fmtEur(rcm)}</b></td></tr>` +
+      `<tr><td style="text-align:left">Retenciones del año</td><td>${G.fmtEur(f.ret)}</td></tr>`);
+
+    const compTab = tabla(
+      `<th>Año</th><th>GPP</th><th>RCM</th><th>Límite 25 %</th><th>Compensado</th>` +
+      `<th>Pérdida nueva</th><th>Pendiente de años anteriores</th>`,
+      A.claves.map(a => {
+        const p = A.paso[a];
+        const pend = p.pend.reduce((x, q) => x + q.queda, 0);
+        return `<tr${a === y ? ' class="act"' : ""}><td>${a}</td>` +
+          `<td class="${p.gpp < 0 ? "neg" : ""}">${G.fmtEurSigno(p.gpp)}</td>` +
+          `<td>${G.fmtEur(p.rcm)}</td><td>${G.fmtEur(p.capRcm)}</td>` +
+          `<td>${G.fmtEur(r2(p.compGpp + p.compRcm))}${p.compRcm && !p.compGpp ? " <span class='subt'>(25 % del RCM)</span>" : ""}</td>` +
+          `<td>${p.nueva ? G.fmtEur(p.nueva) : "—"}</td>` +
+          `<td>${pend ? G.fmtEur(pend) : "—"}</td></tr>`;
+      }).join(""));
+
+    const pendTab = A.pend.length
+      ? tabla(`<th>Año de origen</th><th>Pérdida</th><th>Compensada</th><th>Pendiente</th>` +
+          `<th>Se puede usar hasta</th>`,
+          A.pend.map(p => `<tr><td>${p.anio}</td><td>${G.fmtEur(p.original)}</td>` +
+            `<td>${G.fmtEur(r2(p.original - p.queda))}</td><td><b>${G.fmtEur(p.queda)}</b></td>` +
+            `<td>${p.anio + 4}</td></tr>`).join(""))
+      : `<p class="subt">No hay pérdidas pendientes de años anteriores.</p>`;
+
+    // Retenciones por país: se deduce del ISIN/ticker (producto) o del bróker (cuenta).
+    const r = ((D.rentas || {}).eur) || {};
+    const paises = {};
+    ["dividendos", "intereses"].forEach(k => {
+      ((r[k] || {}).desglose || []).forEach(x => {
+        const ret = Number(x.retencion) || 0;
+        if (ret <= 0) return;
+        const prod = (D.productos || []).find(p => p.id === x.clave);
+        const cta = (D.cuentas || []).find(c => c.id === x.clave);
+        const pais = prod ? paisSugeridoFiscal(prod)
+          : (cta ? (PAIS_BROKER[cta.entidad] || "") : "");
+        const cl = pais || "—";
+        const o = (paises[cl] = paises[cl] || { total: 0, n: 0,
+          origen: prod ? "sugerido (ISIN/ticker)" : (cta ? "sugerido (bróker)" : "") });
+        o.total = r2(o.total + ret); o.n += 1;
+      });
+    });
+    const paisTab = tabla(`<th style="text-align:left">País</th><th>Retención (acumulada)</th>` +
+      `<th>N</th><th style="text-align:left">Origen del dato</th>`,
+      Object.keys(paises).sort((a, b) => paises[b].total - paises[a].total).map(k =>
+        `<tr><td style="text-align:left">${esc(k)}</td><td>${G.fmtEur(paises[k].total)}</td>` +
+        `<td>${paises[k].n}</td><td style="text-align:left" class="subt">${esc(paises[k].origen)}</td></tr>`).join(""));
+    const tipoTab = tabla(`<th style="text-align:left">Tipo de retención (acumulado)</th><th>Importe</th><th>N</th>`,
+      ((r.impuestos || {}).desglose || []).map(x =>
+        `<tr><td style="text-align:left">${esc(x.nombre)}</td><td>${G.fmtEur(x.total)}</td><td>${x.n}</td></tr>`).join(""));
+
+    cont.innerHTML = `
+      <section class="tarjeta">
+        <header><h2>Fiscalidad</h2>
+          <span class="subt">Para la declaración de la renta: ganancias y pérdidas, rendimientos y retenciones</span>
+          <span class="sp"></span>
+          <div class="segm" id="segFiscalAnio">${lista.map(a =>
+            `<button data-anio="${a}" aria-pressed="${a === y}">${a}</button>`).join("")}</div>
+        </header>
+        <p class="nota">Herramienta informativa: no es asesoramiento fiscal. Las ganancias y pérdidas salen de tus
+          ventas con FIFO (el criterio de Hacienda); los rendimientos, en bruto; las retenciones, las anotadas.</p>
+        <div class="compTitular">
+          ${caja("Ganancias y pérdidas", G.fmtEurSigno(f.gpp), "ventas con FIFO")}
+          ${caja("Rendimientos (brutos)", G.fmtEur(rcm), "dividendos + intereses")}
+          ${caja("Retenciones", G.fmtEur(f.ret), "las del año")}
+          ${caja("Base del ahorro", G.fmtEur(base), "tras compensar")}
+        </div>
+      </section>
+      ${secc(`Ganancias y pérdidas patrimoniales · ${y}`, "Ventas, con el coste FIFO",
+             ventas.length ? gppTab : `<p class="subt">Sin ventas en ${y}.</p>`)}
+      ${secc(`Rendimientos del capital mobiliario · ${y}`, "En bruto, antes de retenciones", rcmTab)}
+      ${secc("Compensación de pérdidas", "La regla del IRPF: 25 % del RCM y 4 años", compTab +
+        `<p class="subt" style="margin-top:10px">Un saldo negativo se compensa primero con el 25 % de los rendimientos
+         de ese año; lo que sobre, con los GPP positivos de los 4 años siguientes (del más antiguo al más nuevo) y con
+         el 25 % de su RCM. Pasados 4 años caduca. Sin marcar nada a mano: es la regla general.</p>`)}
+      ${secc("Pérdidas pendientes", "Años anteriores que quedan por compensar", pendTab)}
+      ${secc("Retenciones", "Por tipo y por país (el país, deducido)",
+        `<div class="rejillaDos"><div>${tipoTab}</div><div>${paisTab}</div></div>
+         <p class="subt" style="margin-top:10px">El país se deduce del ISIN/ticker del producto o del bróker de la cuenta;
+         no es un dato anotado. Las retenciones por país son acumuladas (no por año) y solo las de dividendos e intereses.</p>`)}
+    `;
+    cont.querySelectorAll("#segFiscalAnio button").forEach(b => {
+      b.onclick = () => { estado.anioFiscal = b.dataset.anio; pintaFiscalidad(); };
+    });
+  }
+
   /* ---------------------------------------------- tema y colores */
   function temaOscuro() { return raiz.dataset.tema !== "claro"; }
   function color(p) {
@@ -932,7 +1140,9 @@
   function pintaFiltrosGlobal() {
     const cont = $("#filtrosGlobal");
     if (!cont) return;
-    cont.hidden = !D || estado.tab === "datos" || estado.tab === "ayuda";
+    // Los filtros son de la cartera (propietario y moneda): en Fiscalidad no pintan
+    // nada, porque los importes fiscales son todos en euros y por su cuenta.
+    cont.hidden = !D || estado.tab === "datos" || estado.tab === "ayuda" || estado.tab === "fiscalidad";
     if (cont.hidden) return;
     const props = [{ id: "total", et: "Total" }]
       .concat((D.propietarios || []).map(p => ({ id: p.id, et: p.nombre })));
@@ -2977,6 +3187,7 @@
     else if (estado.tab === "periodo") pintaPeriodo();
     else if (estado.tab === "fondos") pintaFondos();
     else if (estado.tab === "rendimiento") pintaRendimiento();
+    else if (estado.tab === "fiscalidad") pintaFiscalidad();
     else if (estado.tab === "cuentas") pintaCuentas();
     else if (estado.tab === "datos" && window.Editor) window.Editor.mostrar();
   }

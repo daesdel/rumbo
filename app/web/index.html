@@ -757,6 +757,8 @@ html.solo-lectura #btnMovCsv { display:none !important; }
   border:1px solid var(--borde);border-radius:9px;padding:5px 8px}
 .subEnt td{padding-top:14px!important;background:var(--sup2)}
 .filaProd td{padding-left:26px!important}
+.rejillaDos{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media(max-width:900px){.rejillaDos{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -779,6 +781,7 @@ html.solo-lectura #btnMovCsv { display:none !important; }
       <button data-tab="periodo" role="tab" aria-selected="false">Periodo</button>
       <button data-tab="fondos" role="tab" aria-selected="false">Productos</button>
       <button data-tab="rendimiento" role="tab" aria-selected="false">Rendimiento</button>
+      <button data-tab="fiscalidad" role="tab" aria-selected="false">Fiscalidad</button>
       <button data-tab="cuentas" role="tab" aria-selected="false">Cuentas</button>
       <button data-tab="datos" role="tab" aria-selected="false">Mis datos</button>
       <button data-tab="ayuda" role="tab" aria-selected="false">Ayuda</button>
@@ -1031,6 +1034,9 @@ html.solo-lectura #btnMovCsv { display:none !important; }
 
   <div id="rentas"></div>
 </div>
+
+<!-- ==================================================== FISCALIDAD -->
+<div class="panel" id="tab-fiscalidad" role="tabpanel" hidden><div id="fiscalPanel"></div></div>
 
 <div class="panel" id="tab-cuentas" role="tabpanel" hidden><div id="cuentasPanel"></div></div>
 <div class="panel" id="tab-datos" role="tabpanel" hidden><div id="editor"></div></div>

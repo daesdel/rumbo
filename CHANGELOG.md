@@ -15,6 +15,41 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V1.38 — 14 de diciembre de 2026
+
+**Fiscalidad · sesión 1 de 3 (lectura).** Pestaña nueva, entre Rendimiento y Cuentas, que
+explica lo fiscal del año sin tocar el modelo de datos ni el motor: todo sale de lo que ya
+tiene el panel.
+
+- **Selector de año** (2026, 2025, 2020 — los que tienen algo), por defecto el actual.
+- **Ganancias y pérdidas patrimoniales del año**: las ventas con el coste **FIFO** de
+  `ventas[]` (fecha, producto, unidades, cobrado, coste, resultado) y su total.
+- **Rendimientos del capital mobiliario**: dividendos y **intereses brutos** por año
+  (`rentas.eur.*.porAnio`), total y retenciones del año.
+- **Resumen**: GPP, RCM, retenciones y **base del ahorro** tras compensar.
+- **Compensación de pérdidas con la regla del IRPF**: la pérdida del año contra el **25 % del
+  RCM** de ese año y, lo que sobre, contra los GPP positivos de los **4 años** siguientes (del
+  más antiguo al más nuevo) y el 25 % de su RCM; caduca a los 4 años. Tabla año a año con GPP,
+  RCM, límite del 25 %, compensado, pérdida nueva y pendiente.
+- **Pérdidas pendientes**: años anteriores que quedan por compensar (con la fecha en que
+  caducan).
+- **Retenciones**: por tipo (acumulado: dividendos, intereses, otras, sueltas) y **por país**,
+  deducido del ISIN/ticker o del bróker, con la columna **origen del dato** («sugerido»).
+
+Sin decisiones manuales, sin aviso de regla de 2 meses y sin casillas: eso va en S2 y S3.
+
+### Verificación
+
+- **332 tests** · `node --check` OK · **0 errores de consola** en la pestaña.
+- Datos reales: **2026** → GPP +78,70 €, RCM 1.039,68 € (424,63 + 615,05), retenciones 190,49 €,
+  base 1.118,38 €. **2025** → GPP −90,98 €, RCM 455,79 €, retenciones 76,74 €; la pérdida se
+  compensa ese mismo año contra el 25 % del RCM (límite 113,95 €, compensado 90,98 €) → base
+  364,81 €. **2020** → GPP +0,57 €. **Sin pérdidas pendientes** hoy.
+- Retenciones por país (sugerido): DE 150,45 € · FR 47,83 € · US 46,61 € · ES 5,88 €; por tipo:
+  intereses 151,31 € · dividendos 99,46 € · otras 13,74 € · sueltas 2,72 €.
+
+---
+
 ## V1.37 — 14 de diciembre de 2026
 
 Dos arreglos pequeños de la lista de pendientes; el resto se comprobó y no había que tocar
