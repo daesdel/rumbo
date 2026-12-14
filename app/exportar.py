@@ -29,6 +29,12 @@ CAMPOS_DINERO = {
     # Rentas de la pestaña Rendimiento (histórico y previsión de comisiones,
     # impuestos, dividendos e intereses): todos son euros y hay que escalarlos.
     "promedioAnual", "bruto", "retencion", "neto", "proyeccion", "anotado",
+    # Las cuentas: su saldo (nativo y en euros) no estaba en la lista y se exportaba
+    # tal cual; y los importes que añadieron las ventas FIFO, las comisiones y los
+    # precios unitarios.
+    "saldo", "saldoEur", "unidades", "cobrado", "coste", "resultado",
+    "impuestosPagados", "comisiones", "nav", "valorNat", "precioActual",
+    "precioRef", "btcRef",
 }
 # «total» y «porProducto» significan cosas distintas según dónde estén (en
 # rentabilidadAnual son porcentajes): solo se escalan en aportacionesMensuales.
@@ -64,6 +70,23 @@ def _anonimiza(nodo, k):
     return out
 
 
+def _escala_totales(nodo, k):
+    """Escala solo las claves «total»: en las rentas (comisiones, impuestos y
+    dividendos por año, por mes y del año en curso) son euros. En rentabilidadAnual
+    «total» es un porcentaje, y por eso no se mete en CAMPOS_DINERO."""
+    if isinstance(nodo, dict):
+        out = {}
+        for c, v in nodo.items():
+            if c == "total" and isinstance(v, (int, float)) and not isinstance(v, bool):
+                out[c] = round(v * k, 2)
+            else:
+                out[c] = _escala_totales(v, k)
+        return out
+    if isinstance(nodo, list):
+        return [_escala_totales(v, k) for v in nodo]
+    return nodo
+
+
 def sin_importes(datos):
     """Copia de los datos con los euros escalados por un factor secreto."""
     k = random.uniform(0.37, 2.9)
@@ -72,6 +95,13 @@ def sin_importes(datos):
     for c in ("total", "porProducto"):
         if c in am:
             am[c] = _escala(am[c], k)
+    # D.total lleva dividendos, intereses e impuestos con esos nombres (no son las
+    # claves de dinero generales: en las rentas son bloques con «total» dentro).
+    for c in ("dividendos", "intereses", "impuestos"):
+        if isinstance(out.get("total", {}).get(c), (int, float)):
+            out["total"][c] = round(out["total"][c] * k, 2)
+    if isinstance(out.get("rentas"), dict):
+        out["rentas"] = _escala_totales(out["rentas"], k)
     out["total"]["hitos"] = []
     out["objetivo"] = None
     if out.get("vivo"):

@@ -15,6 +15,41 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V1.35 — 14 de diciembre de 2026
+
+**«Ocultar importes» ya oculta TODO, también la pestaña Cuentas.** El HTML exportado con esa
+opción enseñaba las cifras de Cuentas: efectivo, inversión, totales por broker, saldos de las
+cuentas y el valor de los productos. Era un fallo de seguridad: quien compartiera el HTML
+creyendo que no se ven los importes, los veía.
+
+### Las dos mitades del fallo
+
+1. **La presentación**: desde V1.28 la pestaña Cuentas usa sus propios formateadores
+   (`enEur`, `enNativa`, `enSuMoneda`) y la tabla de cuentas de Patrimonio uno propio (`nato`),
+   que escribían el número sin pasar por el «•••» de `G`. Ahora `G` expone `oculto()` y los
+   cuatro lo respetan.
+2. **Los datos**: `CAMPOS_DINERO` —la lista de campos que se multiplican por un factor al azar
+   antes de meterlos en la página— no tenía `saldo` ni `saldoEur`, así que las cuentas iban con
+   su cifra real en el `window.DATOS`. Tampoco `dividendos`, `intereses` ni `impuestos` de
+   `total`, los totales de `rentas`, ni `unidades`, `cobrado`, `coste`, `resultado`,
+   `impuestosPagados`, `comisiones`, `nav`, `valorNat`, `precioActual`, `precioRef` y `btcRef`.
+   Todo eso se anonimiza ya.
+
+### Verificación
+
+- **319 tests** verdes · `node --check` OK.
+- HTML **normal**: importes visibles en las seis pestañas (694 / 73 / 198 / 210 / 217 / 5).
+- HTML **con «ocultar importes»**: **0 importes visibles** en las seis pestañas; «•••» en su
+  lugar (707 / 93 / 179 / 211 / 218 / 6) y las proporciones (los `%`) siguen a la vista, como
+  estaba previsto.
+- En los datos: `saldo` de Trade Republic pasa de 24.892,86 (normal) a 57.185,39 (oculto, ×k);
+  el patrimonio, de 74.348,75 a 170.798,47; los dividendos, de 595,35 a 1.367,67. Los importes
+  reales **no aparecen** en el HTML oculto.
+- 0 errores de consola de la app (los del exportado son el `fetch` a `api/me`, que no existe en
+  un `file://`, y el precio en vivo de CoinGecko, que es externo).
+
+---
+
 ## V1.34 — 13 de diciembre de 2026
 
 **La comparación con los índices ya depende del periodo.** Las cuatro cifras eran siempre las

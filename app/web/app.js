@@ -1344,7 +1344,7 @@
     const enEur = c => (c.saldoEur == null ? null : convAhora(c.saldoEur));
     const suma = filas.reduce((a, c) => a + (enEur(c) || 0), 0);
     const nat = estado.mon !== "global";
-    const nato = v => Number(v == null ? 0 : v).toLocaleString("es-ES",
+    const nato = v => (G.oculto && G.oculto()) ? "•••" : Number(v == null ? 0 : v).toLocaleString("es-ES",
       { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     // Lo anotado el mismo día del último saldo a mano: no está sumado en él (manda
     // el banco), pero tampoco se esconde. Puede ser negativo (una retirada).
@@ -3006,7 +3006,9 @@
     // Los totales de esta pestaña van SIEMPRE en EUR (hay que sumar monedas distintas),
     // así que no se usa `valorDe` (que convierte si el interruptor global está en $).
     const nf2 = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const enEur = v => nf2.format(v == null ? 0 : v) + " €";
+    // En la web exportada con «ocultar importes» no se enseña ninguna cantidad.
+    const ocultoAhora = () => !!(G.oculto && G.oculto());
+    const enEur = v => ocultoAhora() ? "•••" : nf2.format(v == null ? 0 : v) + " €";
     // La moneda del resumen es la del FILTRO: con «Global» hay que sumar monedas
     // distintas, así que va en EUR; con «USD» todo lo que se ve está en dólares y
     // enseñar euros debajo parecía un error de símbolo.
@@ -3021,6 +3023,7 @@
     })();
     // Lo que se enseña en cada fila va en la moneda de la cuenta o del producto.
     const enNativa = (v, mon) => {
+      if (ocultoAhora()) return "•••";
       const m = (mon || "EUR").toUpperCase();
       if (m === "EUR") return nf2.format(v == null ? 0 : v) + " €";
       const n = m === "USD" ? (v == null ? 0 : v) * fxUsd : v;
@@ -3031,6 +3034,7 @@
         lo que llega en euros y hay que pasar a la moneda de la fila: si se le da un
         saldo nativo lo convierte dos veces (83,19 USD → 89,51 USD). */
     const enSuMoneda = (v, mon) => {
+      if (ocultoAhora()) return "•••";
       const m = (mon || "EUR").toUpperCase();
       return nf2.format(v == null ? 0 : v) + " " + (m === "EUR" ? "€" : m);
     };

@@ -890,6 +890,7 @@
     fmtEur, fmtEurCorto, fmtPct, fmtPctSigno, fmtEurSigno, fmtFecha, fmtFechaCorta, fmtMes, nfNum: nfUnidades,
     macd, areaApilada, lineaConEventos, barrasApiladas, donut, mini, escalaBonita, css,
     barrasHorizontales, barrasSimples, multiLinea, barrasAgrupadas,
+    oculto: () => oculto(),
     setMoneda: m => { MONEDA = m === "USD" ? "USD" : "EUR"; },
     moneda: () => MONEDA,
   };
