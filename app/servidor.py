@@ -2099,6 +2099,22 @@ def api_fiscal_guarda():
     return jsonify(ok=True, fiscal=bloque)
 
 
+@app.get("/api/exportar-fiscal")
+def api_exportar_fiscal():
+    """El resumen anual de la declaración (orientativo) en CSV: ?anio=2026&sep=; o ,"""
+    cfg = cartera()
+    calc = lee_json(ruta_calculado()) or {}
+    anios = fiscal.anios(cfg, calc)
+    y = (request.args.get("anio") or "").strip() or (sorted(anios)[-1] if anios else "")
+    sep = "," if request.args.get("sep") == "," else ";"
+    texto = fiscal.csv_resumen(cfg, calc, y, sep)
+    if not texto:
+        return jsonify(ok=False, errores=[f"No hay datos fiscales para el año {y}."]), 404
+    nombre = f"resumen_fiscal_{y}" + ("_estandar" if sep == "," else "") + ".csv"
+    return Response(texto.encode("utf-8-sig"), mimetype="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
+
+
 REPO = "https://github.com/daesdel/rumbo"
 REPO_ORIGINAL = "https://github.com/danidm98/rumbo"
 _VERSION = {}

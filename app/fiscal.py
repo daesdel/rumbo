@@ -293,6 +293,7 @@ def resumen(cfg, calc):
         })
     # retenciones por país, mirando cada movimiento con retención
     ret_pais = {}
+    ret_pais_anio = {}
     cuentas = {c["id"]: c for c in (cfg.get("cuentas") or [])}
     for m in (cfg.get("movimientos") or []):
         try:
@@ -314,10 +315,36 @@ def resumen(cfg, calc):
         ret_pais[k] = ret_pais.get(k, {"total": 0.0, "n": 0})
         ret_pais[k]["total"] = round(ret_pais[k]["total"] + imp, 2)
         ret_pais[k]["n"] += 1
+        ya = str(m.get("fecha") or "")[:4]
+        if ya.isdigit():
+            ra = ret_pais_anio.setdefault(ya, {})
+            ra[pais or "—"] = round(ra.get(pais or "—", 0.0) + imp, 2)
+
+    # El resumen por año con las casillas orientativas de la declaración.
+    resumen_anio = {}
+    for y in arr["claves"]:
+        d, p = datos[y], arr["paso"][y]
+        gan = round(sum(float(v.get("resultado") or 0) for v in d["ventas"]
+                        if float(v.get("resultado") or 0) > 0), 2)
+        per = round(sum(float(v.get("resultado") or 0) for v in d["ventas"]
+                        if float(v.get("resultado") or 0) < 0), 2)
+        rp = ret_pais_anio.get(y, {})
+        esp = round(sum(v for k, v in rp.items() if k == "ES"), 2)
+        ext = round(sum(v for k, v in rp.items() if k not in ("ES", "—")), 2)
+        demas = round(d["ret"] - esp - ext, 2)     # otras retenciones / impuestos sueltos
+        resumen_anio[y] = {
+            "ganancias": gan, "perdidas": per, "gpp": round(d["gpp"], 2),
+            "bloqueada": p["bloqueada"], "gppCompensable": p["gpp"],
+            "dividendos": round(d["div"], 2), "intereses": round(d["inte"], 2),
+            "rcm": p["rcm"], "compGpp": p["compGpp"], "compRcm": p["compRcm"],
+            "base": round(max(p["gpp"], 0.0) - p["compGpp"] + p["rcm"] - p["compRcm"], 2),
+            "retenciones": round(d["ret"], 2), "retEspana": esp, "retExtranjero": ext,
+            "retDemas": demas, "retPorPais": rp, "pendientes": p["pend"],
+        }
     return {
         "ok": True, "fiscal": b, "anios": datos, "paso": arr["paso"],
         "claves": arr["claves"], "pendientes": arr["pendientes"],
-        "aplicadas": arr["aplicadas"], "bloqueadas": bloq,
+        "aplicadas": arr["aplicadas"], "bloqueadas": bloq, "resumen": resumen_anio,
         "productos": filas_prod,
         "retencionesPais": [{"pais": k[0], "origen": k[1],
                              **v} for k, v in sorted(ret_pais.items(), key=lambda x: -x[1]["total"])],
@@ -412,3 +439,63 @@ def guarda(cfg, datos):
     for m in cfg.get("movimientos", []):
         m.pop("paisRetencion", None)
     return cfg["fiscal"]
+
+
+# ------------------------------------------------------------------ el resumen en CSV
+
+CABECERA_RESUMEN = ("ejercicio", "concepto", "importe", "caduca", "nota")
+
+AVISO_ORIENTATIVO = ("Esto es orientativo: no es una declaración oficial. "
+                     "Consulta con un asesor fiscal para la declaración real.")
+
+
+def _num_csv(v, sep):
+    """Número con dos decimales, coma en el CSV de Excel y punto en el estándar."""
+    s = f"{float(v or 0):.2f}"
+    if s in ("-0.00",):
+        s = "0.00"
+    return s.replace(".", ",") if sep == ";" else s
+
+
+def csv_resumen(cfg, calc, anio, sep=";"):
+    """El resumen anual (las casillas orientativas) en CSV, una fila por concepto."""
+    import csv
+    import io
+
+    sep = "," if sep == "," else ";"
+    r = resumen(cfg, calc)
+    y = str(anio)
+    d = (r.get("resumen") or {}).get(y)
+    if not d:
+        return ""
+    filas = [
+        ("casilla", "Ganancias patrimoniales (ventas con beneficio)", d["ganancias"]),
+        ("casilla", "Pérdidas patrimoniales (ventas con pérdida)", d["perdidas"]),
+        ("casilla", "Resultado neto de ganancias y pérdidas patrimoniales", d["gpp"]),
+        ("detalle", "Pérdida bloqueada por la regla de 2 meses (no compensa)", -d["bloqueada"]),
+        ("casilla", "Ganancias y pérdidas patrimoniales compensables", d["gppCompensable"]),
+        ("casilla", "Dividendos brutos", d["dividendos"]),
+        ("casilla", "Intereses brutos", d["intereses"]),
+        ("casilla", "Total rendimientos del capital mobiliario", d["rcm"]),
+        ("casilla", "Compensación de pérdidas de años anteriores (GPP)", d["compGpp"]),
+        ("casilla", "Compensación contra el 25 % del RCM", d["compRcm"]),
+        ("casilla", "Base del ahorro", d["base"]),
+        ("casilla", "Retenciones del año", d["retenciones"]),
+        ("detalle", "Retenciones en España (sugerido)", d["retEspana"]),
+        ("detalle", "Retenciones en el extranjero (sugerido)", d["retExtranjero"]),
+        ("detalle", "Otras retenciones / impuestos (sin país)", d["retDemas"]),
+    ]
+    for pais, imp in sorted((d.get("retPorPais") or {}).items(), key=lambda x: -x[1]):
+        filas.append(("detalle", f"Retención en {pais} (sugerido)", imp))
+    for p in d["pendientes"]:
+        filas.append(("pendiente", f"Pérdida pendiente de {p['anio']}", -p["queda"],
+                      str(int(p["anio"]) + 4)))
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=sep, lineterminator="\r\n", quoting=csv.QUOTE_MINIMAL)
+    w.writerow(CABECERA_RESUMEN)
+    for f in filas:
+        tipo, concepto, imp = f[0], f[1], f[2]
+        caduca = f[3] if len(f) > 3 else ""
+        w.writerow([y, concepto, _num_csv(imp, sep), caduca, tipo])
+    w.writerow([y, "Aviso", "", "", AVISO_ORIENTATIVO])
+    return buf.getvalue()

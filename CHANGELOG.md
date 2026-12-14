@@ -15,6 +15,44 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V2.00 — 14 de diciembre de 2026
+
+**Fiscalidad, cerrada.** Tres sesiones —S1 lectura, S2 decisiones manuales y S3 este cierre—
+dejan la sección completa: de leer los datos a un **resumen anual orientativo** con su
+exportación. El FIFO del motor sigue sin tocarse.
+
+### S3 (este cierre)
+
+- **Resumen anual** (sección arriba de la pestaña), con las **casillas orientativas**: ganancias
+  y pérdidas (beneficio, pérdida, neto, bloqueada por 2 meses, compensable), dividendos e
+  intereses brutos, total RCM, compensaciones aplicadas, **base del ahorro**, retenciones
+  (total, **España vs extranjero** y por país) y las prisas pendientes con su caducidad.
+- **Exportar resumen fiscal** → `GET /api/exportar-fiscal?anio=…&sep=;|,`: CSV con el resumen
+  (una fila por concepto: ejercicio, concepto, importe, caduca, nota), con `;` y coma decimal
+  para Excel o `,` y punto para el CSV estándar, **UTF-8 con BOM** (como el de V1.36), más
+  la fila de aviso.
+- **Nota**: «Esto es orientativo. No es una declaración oficial…», sin número de casilla
+  (cambian cada año).
+- `/api/fiscal` añade `resumen` por año (lo que se ve en pantalla y lo que se exporta).
+
+### Lo que ya venía de S1 y S2
+
+- **S1**: pestaña Fiscalidad con GPP FIFO por año, RCM bruto y retenciones por año, arrastre de
+  pérdidas (25 % del RCM, 4 años) y retenciones por país con el origen del dato.
+- **S2**: bloque `fiscal` en `cartera.json` (compensaciones manuales, país y «cotizado» por
+  producto, país de retención por movimiento), `POST /api/fiscal` con validación en servidor y
+  el aviso de la **regla de 2 meses** (sin tocar el FIFO).
+
+### Verificación
+
+- **345 tests** · `node --check` OK · 0 errores de consola.
+- 2026: GPP 78,70 € · RCM 1.039,68 € · retenciones 190,49 € (España 3,05 · extranjero 187,44) ·
+  base 1.118,38 €. 2025: GPP compensable −90,85 € (la pérdida de 0,13 € bloqueada) · RCM
+  455,79 € · retenciones 76,74 € (España 2,83 · extranjero 57,45 · otras 16,46) · base 364,94 €.
+- CSV descargado desde la UI en los dos separadores; BOM comprobado.
+
+---
+
 ## V1.39 — 14 de diciembre de 2026
 
 **Fiscalidad · sesión 2 de 3 (decisiones manuales).** El bloque `fiscal` de `cartera.json`,

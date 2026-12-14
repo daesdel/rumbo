@@ -804,6 +804,47 @@
             `<td>${Number(p.anio) + 4}</td></tr>`).join(""))
       : `<p class="subt">No hay pérdidas pendientes de años anteriores.</p>`;
 
+    // Resumen anual (casillas orientativas de la declaración): lo que se ve arriba.
+    const res = (F.resumen || {})[String(y)] || null;
+    const menos = v => (Math.abs(v || 0) > 0.004 ? "−" + G.fmtEur(Math.abs(v)) : G.fmtEur(0));
+    const filaR = (txt, v, cls) => `<tr${cls ? ` class="${cls}"` : ""}><td style="text-align:left">${txt}</td>` +
+      `<td>${v}</td></tr>`;
+    const resTab = res ? tabla(`<th style="text-align:left">Concepto</th><th>Importe</th>`,
+      filaR("Ganancias patrimoniales (ventas con beneficio)", G.fmtEur(res.ganancias)) +
+      filaR("Pérdidas patrimoniales (ventas con pérdida)", gpp(res.perdidas)) +
+      filaR("<b>Resultado neto de ganancias y pérdidas patrimoniales</b>", `<b>${gpp(res.gpp)}</b>`) +
+      (res.bloqueada ? filaR("Pérdida bloqueada por la regla de 2 meses (no compensa)",
+        menos(res.bloqueada), "sub") : "") +
+      filaR("<b>Ganancias y pérdidas patrimoniales compensables</b>", `<b>${gpp(res.gppCompensable)}</b>`) +
+      filaR("Dividendos brutos", G.fmtEur(res.dividendos)) +
+      filaR("Intereses brutos", G.fmtEur(res.intereses)) +
+      filaR("<b>Total rendimientos del capital mobiliario</b>", `<b>${G.fmtEur(res.rcm)}</b>`) +
+      filaR("Compensación de pérdidas de años anteriores (GPP)", menos(res.compGpp)) +
+      filaR("Compensación contra el 25 % del RCM", menos(res.compRcm)) +
+      filaR("<b>Base del ahorro</b>", `<b>${G.fmtEur(res.base)}</b>`) +
+      filaR("Retenciones del año", G.fmtEur(res.retenciones)) +
+      filaR("· España (sugerido)", G.fmtEur(res.retEspana), "det") +
+      filaR("· Extranjero (sugerido)", G.fmtEur(res.retExtranjero), "det") +
+      (Math.abs(res.retDemas || 0) > 0.004
+        ? filaR("· Otras / sin país", G.fmtEur(res.retDemas), "det") : "") +
+      ((res.pendientes || []).length
+        ? res.pendientes.map(p => filaR(`Pérdida pendiente de ${p.anio} (se puede usar hasta ${Number(p.anio) + 4})`,
+            G.fmtEur(p.queda), "det")).join("")
+        : filaR("Pérdidas pendientes de años anteriores", "—", "det"))
+    ) : `<p class="subt">Sin datos fiscales para ${y}.</p>`;
+    const seccionResumen = `<section class="tarjeta" id="fisResumen">
+        <header><h2>Resumen anual · ${y}</h2>
+          <span class="subt">Casillas orientativas para la declaración de la renta</span>
+          <span class="sp"></span>
+          <label class="subt" for="fisSep">Separador
+            <select id="fisSep"><option value=";">; Excel</option><option value=",">, estándar</option></select></label>
+          <button class="btn" id="fisExport" title="Descargar el resumen en CSV">Exportar resumen fiscal</button>
+        </header>
+        ${resTab}
+        <p class="nota" style="margin-top:10px"><b>Esto es orientativo.</b> No es una declaración oficial:
+          consulta con un asesor fiscal para la declaración real. Sin número de casilla (cambian cada año).</p>
+      </section>`;
+
     // comps a mano
     const comps = (F.fiscal && F.fiscal.compensaciones) || [];
     const aniosConPerdida = claves.filter(a => (F.paso[a].gpp || 0) < 0);
@@ -883,6 +924,7 @@
           ${caja("Base del ahorro", G.fmtEur(base), "tras compensar")}
         </div>
       </section>
+      ${seccionResumen}
       ${secc(`Ganancias y pérdidas patrimoniales · ${y}`, "Ventas, con el coste FIFO",
              ventas.length ? gppTab : `<p class="subt">Sin ventas en ${y}.</p>`)}
       ${secc(`Rendimientos del capital mobiliario · ${y}`, "En bruto, antes de retenciones", rcmTab)}
@@ -919,6 +961,11 @@
         compensaciones: (F.fiscal.compensaciones || []).filter((_, j) => j !== i) });
       try { await fiscalGuarda(nuevo); pintaFiscalidad(); } catch (e) { msg(e.message); }
     }; });
+    const bExp = cont.querySelector("#fisExport");
+    if (bExp) bExp.onclick = () => {
+      const sp = (cont.querySelector("#fisSep") || { value: ";" }).value;
+      location.href = "api/exportar-fiscal?anio=" + encodeURIComponent(y) + "&sep=" + encodeURIComponent(sp);
+    };
     const bAdd = cont.querySelector("#fisCompAnadir");
     if (bAdd) bAdd.onclick = async () => {
       const origen = Number(cont.querySelector("#fisCompOrigen").value);
