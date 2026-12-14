@@ -188,3 +188,71 @@ def test_resumen_y_guarda():
         "retencionPais": {"m1": "fr"}}})
     assert bloque["paises"] == {"t": "DE"} and bloque["cotizado"] == {"f": True}
     assert "fiscal" in cfg
+
+
+def test_resumen_del_anio_y_csv():
+    cfg, calc = cfg_base(), calc_base()
+    r = fiscal.resumen(cfg, calc)
+    d = r["resumen"]["2025"]
+    assert d["gpp"] == -70.0
+    assert d["dividendos"] == 100.0 and d["intereses"] == 50.0 and d["rcm"] == 150.0
+    assert d["compRcm"] == 37.5
+    assert d["base"] == 112.5          # 150 − 37,5 (la pérdida del año, solo hasta el 25 %)
+    assert d["retenciones"] == 10.0
+    assert d["retEspana"] == 0.0 and d["retExtranjero"] == 0.0
+    txt = fiscal.csv_resumen(cfg, calc, 2025, ";")
+    lineas = txt.splitlines()
+    assert lineas[0] == ";".join(fiscal.CABECERA_RESUMEN)
+    assert any("Base del ahorro;112,50" in l for l in lineas)
+    assert any(l.startswith("2025;Aviso;;;") and "orientativo" in l for l in lineas)
+    est = fiscal.csv_resumen(cfg, calc, 2025, ",")
+    assert est.splitlines()[0] == ",".join(fiscal.CABECERA_RESUMEN)
+    assert any("Base del ahorro,112.50" in l for l in est.splitlines())
+    assert fiscal.csv_resumen(cfg, calc, 1999, ";") == ""
+
+
+def test_resumen_retencion_por_pais():
+    cfg, calc = cfg_base(), calc_base()
+    cfg["movimientos"] += [
+        {"id": "d1", "fecha": "2025-03-01", "tipo": "dividendo", "producto": "t",
+         "unidades": 0, "importe": 100, "impuestos": 15},
+        {"id": "i1", "fecha": "2025-04-01", "tipo": "interes", "cuenta": "x",
+         "unidades": 0, "importe": 100, "impuestos": 10},
+    ]
+    cfg["cuentas"] = [{"id": "x", "nombre": "Cuenta", "entidad": "Trade Republic"}]
+    r = fiscal.resumen(cfg, calc)
+    d = r["resumen"]["2025"]
+    assert d["retPorPais"] == {"US": 15.0, "DE": 10.0}
+    assert d["retEspana"] == 0.0 and d["retExtranjero"] == 25.0
+    assert d["retDemas"] == round(10 - 25, 2)      # lo que no viene de los movimientos (0 − 25)
+
+
+def test_endpoint_exportar_fiscal():
+    import json
+    import os
+
+    from app import almacen
+    from app import servidor as s
+
+    cfg, calc = cfg_base(), calc_base()
+    ruta = os.path.join(s.DATOS, "cartera.json")
+    calcr = os.path.join(s.DATOS, "calculado_propio.json")
+    almacen.guarda(ruta, cfg)
+    with open(calcr, "w", encoding="utf-8") as f:
+        json.dump(calc, f)
+    previo = s.modo
+    s.modo = lambda: "propio"
+    try:
+        cl = s.app.test_client()
+        r = cl.get("/api/exportar-fiscal", query_string={"anio": "2025", "sep": ";"})
+        assert r.status_code == 200
+        assert r.get_data()[:3] == b"\xef\xbb\xbf"
+        assert "resumen_fiscal_2025.csv" in r.headers["Content-Disposition"]
+        assert "Base del ahorro" in r.get_data().decode("utf-8-sig")
+        r2 = cl.get("/api/exportar-fiscal", query_string={"anio": "2025", "sep": ","})
+        assert "resumen_fiscal_2025_estandar.csv" in r2.headers["Content-Disposition"]
+        assert cl.get("/api/exportar-fiscal", query_string={"anio": "1999"}).status_code == 404
+    finally:
+        s.modo = previo
+        for x in (ruta, calcr):
+            os.remove(x)
