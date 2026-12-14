@@ -174,7 +174,7 @@ def texto(v, maximo=200):
 
 CAMPOS_TEXTO = ("nombre", "corto", "identificador", "codigo", "entidad", "clase", "gestora",
                 "tipoDetalle", "respaldo", "respaldoMoneda", "vivo", "papel",
-                "propietario", "cuenta", "urlFuente", "pais")
+                "propietario", "cuenta", "urlFuente")
 
 
 def guarda_producto(cfg, datos):
@@ -230,6 +230,17 @@ def guarda_producto(cfg, datos):
         cfg["productos"].append(destino)
     # Se conservan los campos que el formulario no toca (la exposición del índice,
     # la URL de la fuente, el propietario…): lo que no viene en el envío no se borra.
+    # El país y «cotizado» no son del producto: son decisiones fiscales y viven en
+    # `cartera.json → fiscal` (así el bloque entero se guarda y se borra de una vez).
+    fisc = cfg.setdefault("fiscal", {})
+    if "pais" in datos:
+        pp = re.sub(r"[^A-Za-z]", "", str(datos.get("pais") or "")).upper()[:2]
+        if len(pp) == 2:
+            fisc.setdefault("paises", {})[destino["id"]] = pp
+        else:
+            fisc.get("paises", {}).pop(destino["id"], None)
+    if "cotizado" in datos:
+        fisc.setdefault("cotizado", {})[destino["id"]] = bool(datos.get("cotizado"))
     ausentes = {k for k in CAMPOS_TEXTO if k not in datos}
     for k, v in nuevo.items():
         if v in ("", None):
@@ -299,6 +310,11 @@ def borra_producto(cfg, pid):
         if c.get("pesos"):
             c["pesos"].pop(pid, None)
     cfg["comparador"] = [c for c in cfg.get("comparador", []) if c.get("real") or c.get("pesos")]
+    fisc = cfg.get("fiscal") or {}
+    for k in ("paises", "cotizado"):
+        (fisc.get(k) or {}).pop(pid, None)
+    for m in [m for m in cfg.get("movimientos", []) if m.get("producto") == pid]:
+        (fisc.get("retencionPais") or {}).pop(m.get("id"), None)
 
 
 # ---------------------------------------------------------------- movimientos
@@ -467,6 +483,13 @@ def guarda_movimiento(cfg, datos):
         previo = dict(existente)
         existente.clear()
         existente.update(id=datos["id"], **mov)
+        if "paisRetencion" in datos:
+            fisc = cfg.setdefault("fiscal", {})
+            pp = re.sub(r"[^A-Za-z]", "", str(datos.get("paisRetencion") or "")).upper()[:2]
+            if len(pp) == 2:
+                fisc.setdefault("retencionPais", {})[datos["id"]] = pp
+            else:
+                fisc.get("retencionPais", {}).pop(datos["id"], None)
         # Lo que el formulario no vuelve a mandar (contrapartida, origen…) se
         # conserva: editar un movimiento no debe borrar los datos que vinieron de
         # la importación. Pero si manda la moneda (aunque sea vacía, para dejar el
@@ -486,6 +509,13 @@ def guarda_movimiento(cfg, datos):
     mov = {"id": siguiente_id(lista, "m"), **mov}
     lista.append(mov)
     lista.sort(key=lambda m: m["fecha"])
+    if "paisRetencion" in datos:
+        fisc = cfg.setdefault("fiscal", {})
+        pp = re.sub(r"[^A-Za-z]", "", str(datos.get("paisRetencion") or "")).upper()[:2]
+        if len(pp) == 2:
+            fisc.setdefault("retencionPais", {})[mov["id"]] = pp
+        else:
+            fisc.get("retencionPais", {}).pop(mov["id"], None)
     return mov
 
 
@@ -493,7 +523,7 @@ CAMPOS_MOV_EXTRA = ("cuenta", "contrapartida", "propietario", "importeOriginal",
                     "importeSalida", "monedaSalida", "importeEntrada", "monedaEntrada",
                     "comisionMoneda",
                     "monedaOriginal", "tipoCambio", "impuestos", "origen", "fuente", "urlFuente",
-                    "productoOrigen", "paisRetencion")
+                    "productoOrigen")
 
 
 def producto_efectivo_de(cfg, cid):
@@ -547,6 +577,7 @@ def borra_movimiento(cfg, mid):
     cfg["movimientos"] = [m for m in cfg.get("movimientos", []) if m.get("id") != mid]
     if len(cfg["movimientos"]) == antes:
         raise ErrorValidacion(["Ese movimiento ya no existe."])
+    ((cfg.get("fiscal") or {}).get("retencionPais") or {}).pop(mid, None)
 
 
 # ---------------------------------------------------------------- valores anotados

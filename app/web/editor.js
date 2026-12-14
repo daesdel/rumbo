@@ -420,7 +420,9 @@
         ${campo("Nombre corto", '<input name="corto" maxlength="24">', "para los gráficos")}
         ${campo("Tipo", `<select name="tipo">${opciones(E.tipos, p.tipo)}</select>`)}
         ${campo("ISIN o ticker", '<input name="identificador">', "opcional")}
-        ${campo("País", '<input name="pais" maxlength="2" placeholder="US, FR, ES…">', "opcional: dónde tributa el emisor")}
+        ${campo("País", '<input name="pais" maxlength="2" placeholder="US, FR, ES…">', "vacío: se deduce del ISIN o del ticker")}
+        ${campo("Cotizado", `<label class="interruptor"><input type="checkbox" name="cotizado"><span class="pista"></span>
+          <span>Cotiza en un mercado</span></label>`, "regla de 2 meses; si no, un año")}
         ${campo("Banco o bróker", '<input name="entidad">', "opcional")}
         ${campo("Cuenta", `<select name="cuenta"><option value="">— ninguna todavía —</option>${opCuentas()}</select>`, "de sus compras, ventas y dividendos")}
         ${campo("Propietario", `<select name="propietario">${props.map(x =>
@@ -465,6 +467,7 @@
       const eraManual = manual(p);
       const d = campos(f);
       d.largoPlazo = f.elements.largoPlazo.checked;
+      d.cotizado = !!(f.elements.cotizado && f.elements.cotizado.checked);
       // Al crear, se puede pedir que el siguiente paso sea el CSV en vez del
       // primer movimiento. La marca no viaja al servidor: es cosa de la ventana.
       const traerCsv = nuevo && !!(f.elements.traerCsv && f.elements.traerCsv.checked);
@@ -499,7 +502,13 @@
       return manual(item) ? () => formValor(null, item.id) : () => formMovimiento(null, item.id);
     }, nuevo ? "Guardar producto" : "Guardar cambios");
 
-    rellena(f, { ...p, ter: p.ter != null ? decimal(+(p.ter * 100).toFixed(4)) : "" });
+    // El país y el «cotizado» viven en el bloque `fiscal` de la cartera (no en el producto).
+    const fis = E.cfg.fiscal || {};
+    const paisF = (fis.paises || {})[p.id] || "";   // solo lo anotado; vacío = se deduce
+    const cotF = (fis.cotizado || {})[p.id] !== undefined ? !!fis.cotizado[p.id]
+      : ["accion", "etf"].includes(p.tipo);
+    rellena(f, { ...p, pais: paisF, cotizado: cotF,
+                 ter: p.ter != null ? decimal(+(p.ter * 100).toFixed(4)) : "" });
     /** El cálculo del cambio, a la vista mientras se escribe. */
     // Marcar que el usuario ha escrito el importe entrante: a partir de ahí manda
     // él y el resumen no lo pisa (si lo vacía, vuelve a calcular solo).
@@ -1398,7 +1407,7 @@
       impEntrada: m.importeEntrada != null ? m.importeEntrada : "",
       fecha: copia ? hoy() : m.fecha,
       impuestos: m.impuestos != null ? decimal(m.impuestos) : "",
-      paisRetencion: m.paisRetencion || "",
+      paisRetencion: ((E.cfg.fiscal || {}).retencionPais || {})[m.id] || m.paisRetencion || "",
       unidades: decimal(m.unidades || ""),
       importe: decimal(brutoMostrado(m, tcMov)),
       comision: decimal(m.comision != null && m.comision !== ""

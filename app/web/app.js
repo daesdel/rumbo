@@ -716,7 +716,247 @@
     return { claves, paso, pend };
   }
 
-  function pintaFiscalidad() {
+  /** La Fiscalidad con las decisiones del usuario: la calcula el servidor con el bloque
+      `fiscal` de cartera.json (compensaciones a mano, país de la retención, cotizado y
+      aviso de la regla de 2 meses). Si no hay servidor (copia estática) se pinta la de
+      S1, con el cálculo automático y sin ajustes. */
+  async function pintaFiscalidad() {
+    const cont = $("#fiscalPanel");
+    if (!cont) return;
+    let F = null;
+    try {
+      const r = await fetch("api/fiscal?_=" + Date.now());
+      if (r.ok) F = await r.json();
+    } catch (e) { F = null; }
+    if (!F || !F.ok) { pintaFiscalidadLocal(); return; }
+    const claves = (F.claves || []).map(Number);
+    const actual = Number(String(D.fechaExtracto || "").slice(0, 4)) || claves[claves.length - 1] || 0;
+    const lista = claves.slice();
+    if (!lista.includes(actual)) lista.push(actual);
+    lista.sort((a, b) => b - a);
+    let y = Number(estado.anioFiscal);
+    if (!lista.includes(y)) y = actual;
+    estado.anioFiscal = y;
+    const anio = F.anios[String(y)] || { gpp: 0, ventas: [], div: 0, inte: 0, ret: 0 };
+    const paso = F.paso[String(y)] || { gpp: anio.gpp || 0, rcm: 0, capRcm: 0, compGpp: 0,
+      compRcm: 0, nueva: 0, pend: [], manual: [], bloqueada: 0 };
+    const rcm = r2((anio.div || 0) + (anio.inte || 0));
+    const base = r2((Math.max(paso.gpp, 0) - paso.compGpp) + (rcm - paso.compRcm));
+    const bloqueadas = F.bloqueadas || [];
+    const porVenta = {};
+    bloqueadas.forEach(b => { porVenta[b.venta_id] = b; });
+    const caja = (et, v, extra) => `<div class="compCaja"><span>${et}</span><b>${v}</b>` +
+      (extra ? `<small>${extra}</small>` : "") + `</div>`;
+    const secc = (tit, sub, cuerpo) => `<section class="tarjeta"><header><h2>${tit}</h2>` +
+      `<span class="subt">${sub}</span></header>${cuerpo}</section>`;
+    const tabla = (cab, filas, pie) => `<div class="tablaEnv"><table class="dt"><thead><tr>${cab}</tr></thead>` +
+      `<tbody>${filas}</tbody>${pie || ""}</table></div>`;
+    const gpp = (v) => `<span class="${v < 0 ? "neg" : ""}">${G.fmtEurSigno(v)}</span>`;
+
+    // GPP del año, con el estado de cada venta
+    const ventas = (anio.ventas || []).slice().sort((a, b) =>
+      a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0);
+    const gppTab = tabla(
+      `<th>Fecha</th><th style="text-align:left">Producto</th><th>Unidades</th><th>Cobrado</th>` +
+      `<th>Coste FIFO</th><th>Resultado</th><th style="text-align:left">Estado</th>`,
+      ventas.map(v => {
+        const b = porVenta[v.id];
+        const estado = v.resultado >= 0 ? "—"
+          : (b ? `<span class="neg" title="Regla de 2 meses: recompraste el mismo producto cerca">bloqueada</span>`
+               : `<span class="subt">compensable</span>`);
+        return `<tr><td>${G.fmtFecha(v.fecha)}</td>` +
+          `<td style="text-align:left">${esc(v.producto_nombre || "")}</td>` +
+          `<td>${G.nfNum.format(v.unidades)}</td><td>${G.fmtEur(v.cobrado)}</td><td>${G.fmtEur(v.coste)}</td>` +
+          `<td>${gpp(v.resultado)}</td><td style="text-align:left">${estado}</td></tr>`;
+      }).join(""),
+      `<tfoot><tr><td colspan="5" style="text-align:left"><b>Total ganancias y pérdidas patrimoniales</b></td>` +
+      `<td><b>${gpp(paso.gpp)}</b></td>` +
+      `<td style="text-align:left">${paso.bloqueada
+        ? `<span class="subt">sin ${G.fmtEur(paso.bloqueada)} bloqueada</span>` : ""}</td></tr></tfoot>`);
+
+    const rcmTab = tabla(`<th style="text-align:left">Concepto</th><th>Importe</th>`,
+      `<tr><td style="text-align:left">Dividendos brutos</td><td>${G.fmtEur(anio.div || 0)}</td></tr>` +
+      `<tr><td style="text-align:left">Intereses brutos</td><td>${G.fmtEur(anio.inte || 0)}</td></tr>` +
+      `<tr><td style="text-align:left"><b>Total rendimientos del capital mobiliario</b></td><td><b>${G.fmtEur(rcm)}</b></td></tr>` +
+      `<tr><td style="text-align:left">Retenciones del año</td><td>${G.fmtEur(anio.ret || 0)}</td></tr>`);
+
+    const compTab = tabla(
+      `<th>Año</th><th>GPP</th><th>RCM</th><th>Límite 25 %</th><th>Compensado</th>` +
+      `<th>Pérdida nueva</th><th>Pendiente de años anteriores</th>`,
+      claves.map(a => {
+        const p = F.paso[a];
+        const pend = (p.pend || []).reduce((x, q) => x + q.queda, 0);
+        const manual = (p.manual || []).reduce((x, q) => x + q.importe, 0);
+        return `<tr${a === y ? ' class="act"' : ""}><td>${a}</td>` +
+          `<td>${gpp(p.gpp)}${p.bloqueada ? ` <span class="subt">(−${G.fmtEur(p.bloqueada)} bloqueada)</span>` : ""}</td>` +
+          `<td>${G.fmtEur(p.rcm)}</td><td>${G.fmtEur(p.capRcm)}</td>` +
+          `<td>${G.fmtEur(r2(p.compGpp + p.compRcm))}` +
+          `${manual ? ` <span class="subt">(a mano ${G.fmtEur(manual)})</span>` : ""}</td>` +
+          `<td>${p.nueva ? G.fmtEur(p.nueva) : "—"}</td>` +
+          `<td>${pend ? G.fmtEur(pend) : "—"}</td></tr>`;
+      }).join(""));
+
+    const pendientes = F.pendientes || [];
+    const pendTab = pendientes.length
+      ? tabla(`<th>Año de origen</th><th>Pérdida</th><th>Compensada</th><th>Pendiente</th><th>Se puede usar hasta</th>`,
+          pendientes.map(p => `<tr><td>${p.anio}</td><td>${G.fmtEur(p.original)}</td>` +
+            `<td>${G.fmtEur(r2(p.original - p.queda))}</td><td><b>${G.fmtEur(p.queda)}</b></td>` +
+            `<td>${Number(p.anio) + 4}</td></tr>`).join(""))
+      : `<p class="subt">No hay pérdidas pendientes de años anteriores.</p>`;
+
+    // comps a mano
+    const comps = (F.fiscal && F.fiscal.compensaciones) || [];
+    const aniosConPerdida = claves.filter(a => (F.paso[a].gpp || 0) < 0);
+    const compsTab = comps.length
+      ? tabla(`<th>Origen</th><th>Ejercicio</th><th>Importe</th><th></th>`,
+          comps.map((c, i) => `<tr><td>${c.origen}</td><td>${c.ejercicio}</td><td>${G.fmtEur(c.importe)}</td>` +
+            `<td><button class="btn mini" data-fis-quita="${i}" title="Quitar esta compensación">Quitar</button></td></tr>`).join(""))
+      : `<p class="subt">Sin compensaciones a mano: manda el arrastre automático.</p>`;
+    const formComp = `<div class="fisForm">
+        <label>Año de origen <select id="fisCompOrigen">${aniosConPerdida.map(a =>
+          `<option value="${a}">${a}</option>`).join("")}</select></label>
+        <label>Año de destino <select id="fisCompEjercicio">${claves.map(a =>
+          `<option value="${a}">${a}</option>`).join("")}</select></label>
+        <label>Importe <input id="fisCompImporte" inputmode="decimal" placeholder="0,00"></label>
+        <button class="btn" id="fisCompAnadir">Añadir compensación</button>
+      </div>
+      <p class="subt">La compensación a mano se aplica antes que la automática. No puede pasar del 25 % de los
+      rendimientos del año de destino ni de la pérdida pendiente del año de origen: el servidor lo comprueba.</p>`;
+
+    // productos: país y cotizado
+    const prods = F.productos || [];
+    const prodTab = tabla(`<th style="text-align:left">Producto</th><th>País (anotado)</th><th>Se deduce</th>` +
+      `<th>Cotizado (2 meses)</th><th></th>`,
+      prods.map(p => `<tr><td style="text-align:left">${esc(p.nombre)}</td>` +
+        `<td><input class="fisPais" data-pid="${esc(p.id)}" size="3" maxlength="2" value="${esc(p.anotado || "")}" ` +
+        `placeholder="${esc(p.sugerido || "")}" aria-label="País de ${esc(p.nombre)}"></td>` +
+        `<td><span class="subt">${p.anotado ? "anotado" : (p.sugerido ? "sugerido: " + esc(p.sugerido) : "—")}</span></td>` +
+        `<td>${p.sin_regla ? `<span class="subt">no aplica</span>` :
+          `<input type="checkbox" class="fisCot" ${p.cotizado ? "checked" : ""} aria-label="Cotizado ${esc(p.nombre)}">`}</td>` +
+        `<td><button class="btn mini" data-fis-guarda="${esc(p.id)}">Guardar</button></td></tr>`).join(""));
+
+    // ventas con pérdida de todos los años y su estado
+    const perdidas = [];
+    claves.forEach(a => (F.anios[a].ventas || []).forEach(v => {
+      if (v.resultado < 0) perdidas.push(Object.assign({ anio: a }, v));
+    }));
+    perdidas.sort((a, b) => a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0);
+    const perdTab = perdidas.length
+      ? tabla(`<th>Año</th><th>Fecha</th><th style="text-align:left">Producto</th><th>Resultado</th>` +
+          `<th style="text-align:left">Estado</th>`,
+          perdidas.map(v => {
+            const b = porVenta[v.id];
+            return `<tr><td>${v.anio}</td><td>${G.fmtFecha(v.fecha)}</td>` +
+              `<td style="text-align:left">${esc(v.producto_nombre || "")}</td><td>${gpp(v.resultado)}</td>` +
+              `<td style="text-align:left">${b
+                ? `<span class="neg">bloqueada por regla de 2 meses</span> <span class="subt">(recompra de ` +
+                  `${G.nfNum.format(b.recompra_unidades)} uds el ${G.fmtFecha(b.recompra_fecha)})</span>`
+                : `<span class="subt">compensable</span>`}</td></tr>`;
+          }).join(""))
+      : `<p class="subt">No hay ventas con pérdida.</p>`;
+
+    // retenciones por país (con el origen del dato) y por tipo (acumulado)
+    const retPais = tabla(`<th style="text-align:left">País</th><th style="text-align:left">Origen del dato</th>` +
+      `<th>Retención</th><th>N</th>`,
+      (F.retencionesPais || []).map(x => `<tr><td style="text-align:left">${esc(x.pais)}</td>` +
+        `<td style="text-align:left" class="subt">${esc(x.origen)}</td>` +
+        `<td>${G.fmtEur(x.total)}</td><td>${x.n}</td></tr>`).join(""));
+    const r = ((D.rentas || {}).eur) || {};
+    const tipoTab = tabla(`<th style="text-align:left">Tipo de retención (acumulado)</th><th>Importe</th><th>N</th>`,
+      ((r.impuestos || {}).desglose || []).map(x =>
+        `<tr><td style="text-align:left">${esc(x.nombre)}</td><td>${G.fmtEur(x.total)}</td><td>${x.n}</td></tr>`).join(""));
+
+    cont.innerHTML = `
+      <section class="tarjeta">
+        <header><h2>Fiscalidad</h2>
+          <span class="subt">Para la declaración de la renta: ganancias y pérdidas, rendimientos y retenciones</span>
+          <span class="sp"></span>
+          <div class="segm" id="segFiscalAnio">${lista.map(a =>
+            `<button data-anio="${a}" aria-pressed="${a === y}">${a}</button>`).join("")}</div>
+        </header>
+        <p class="nota">Herramienta informativa: no es asesoramiento fiscal. Las ganancias y pérdidas salen de tus
+          ventas con FIFO (el criterio de Hacienda); los rendimientos, en bruto; las retenciones, las anotadas.</p>
+        <div class="compTitular">
+          ${caja("Ganancias y pérdidas", G.fmtEurSigno(paso.gpp), "ventas con FIFO, compensables")}
+          ${caja("Rendimientos (brutos)", G.fmtEur(rcm), "dividendos + intereses")}
+          ${caja("Retenciones", G.fmtEur(anio.ret || 0), "las del año")}
+          ${caja("Base del ahorro", G.fmtEur(base), "tras compensar")}
+        </div>
+      </section>
+      ${secc(`Ganancias y pérdidas patrimoniales · ${y}`, "Ventas, con el coste FIFO",
+             ventas.length ? gppTab : `<p class="subt">Sin ventas en ${y}.</p>`)}
+      ${secc(`Rendimientos del capital mobiliario · ${y}`, "En bruto, antes de retenciones", rcmTab)}
+      ${secc("Compensación de pérdidas", "La regla del IRPF: 25 % del RCM y 4 años", compTab +
+        `<p class="subt" style="margin-top:10px">Un saldo negativo se compensa primero con el 25 % de los rendimientos
+         de ese año; lo que sobre, con los GPP positivos de los 4 años siguientes (del más antiguo al más nuevo) y con
+         el 25 % de su RCM. Pasados 4 años caduca. La pérdida bloqueada por la regla de los 2 meses no se compensa.</p>`)}
+      ${secc("Pérdidas pendientes", "Años anteriores que quedan por compensar", pendTab)}
+      ${secc("Retenciones", "Por país (con el origen del dato) y por tipo (acumulado)",
+        `<div class="rejillaDos"><div>${retPais}</div><div>${tipoTab}</div></div>
+         <p class="subt" style="margin-top:10px">El país sale del movimiento, del producto, del ISIN/ticker o del bróker de la cuenta (sugerido).
+         Las retenciones por país son acumuladas y solo las de dividendos e intereses.</p>`)}
+      <section class="tarjeta" id="fisAjustes">
+        <header><h2>Ajustes fiscales</h2>
+          <span class="subt">Tus decisiones; se guardan en cartera.json y sobreviven a los recálculos</span></header>
+        <p class="neg" id="fisMsg" hidden></p>
+        <h3 class="fisH">Compensaciones a mano</h3>
+        ${compsTab}
+        ${formComp}
+        <details class="fisDet"><summary>País y cotizado por producto · ${prods.length}</summary>
+          ${prodTab}
+        </details>
+        <h3 class="fisH">Ventas con pérdida y su estado</h3>
+        ${perdTab}
+      </section>
+    `;
+    const msg = s => { const m = cont.querySelector("#fisMsg"); if (m) { m.textContent = s; m.hidden = !s; } };
+    cont.querySelectorAll("#segFiscalAnio button").forEach(b => {
+      b.onclick = () => { estado.anioFiscal = b.dataset.anio; pintaFiscalidad(); };
+    });
+    cont.querySelectorAll("[data-fis-quita]").forEach(b => { b.onclick = async () => {
+      const i = Number(b.dataset.fisQuita);
+      const nuevo = Object.assign({}, F.fiscal, {
+        compensaciones: (F.fiscal.compensaciones || []).filter((_, j) => j !== i) });
+      try { await fiscalGuarda(nuevo); pintaFiscalidad(); } catch (e) { msg(e.message); }
+    }; });
+    const bAdd = cont.querySelector("#fisCompAnadir");
+    if (bAdd) bAdd.onclick = async () => {
+      const origen = Number(cont.querySelector("#fisCompOrigen").value);
+      const ejercicio = Number(cont.querySelector("#fisCompEjercicio").value);
+      const importe = Number(String(cont.querySelector("#fisCompImporte").value || "").replace(/\./g, "").replace(",", "."));
+      if (!(importe > 0)) { msg("Pon un importe mayor que cero."); return; }
+      const nuevo = Object.assign({}, F.fiscal, {
+        compensaciones: (F.fiscal.compensaciones || []).concat([{ origen, ejercicio, importe }]) });
+      try { await fiscalGuarda(nuevo); pintaFiscalidad(); } catch (e) { msg(e.message); }
+    };
+    cont.querySelectorAll("[data-fis-guarda]").forEach(b => { b.onclick = async () => {
+      const pid = b.dataset.fisGuarda;
+      const fila = b.closest("tr");
+      const pais = (fila.querySelector(".fisPais").value || "").trim().toUpperCase();
+      const chk = fila.querySelector(".fisCot");
+      const f = Object.assign({}, F.fiscal);
+      f.paises = Object.assign({}, F.fiscal.paises || {});
+      if (pais) f.paises[pid] = pais; else delete f.paises[pid];
+      if (chk) { f.cotizado = Object.assign({}, F.fiscal.cotizado || {}); f.cotizado[pid] = chk.checked; }
+      try { await fiscalGuarda(f); pintaFiscalidad(); } catch (e) { msg(e.message); }
+    }; });
+  }
+
+  /** Manda el bloque fiscal entero; el servidor lo valida y lo guarda. */
+  async function fiscalGuarda(bloque) {
+    const r = await fetch("api/fiscal", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fiscal: bloque }) });
+    let j = {};
+    try { j = await r.json(); } catch (e) { /* respuesta vacía */ }
+    if (!r.ok || j.ok === false) {
+      throw new Error((j.errores || ["No he podido guardar los ajustes fiscales."]).join(" "));
+    }
+    return j.fiscal;
+  }
+
+  /** Copia sin servidor (la web exportada): el cálculo automático de S1, sin los
+      ajustes (esos viven en cartera.json y solo los lee el servidor). */
+  function pintaFiscalidadLocal() {
     const cont = $("#fiscalPanel");
     if (!cont) return;
     const porAnio = datosFiscales();

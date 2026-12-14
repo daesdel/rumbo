@@ -13,7 +13,9 @@ dice de dónde sale: `movimiento`, `producto` o `sugerido`. Si no se sabe, va va
 
 import csv
 import io
-import re
+
+from .fiscal import pais_sugerido  # noqa: F401  (se sigue usando desde aquí)
+from . import fiscal
 
 # Etiquetas de tipo de movimiento tal y como se leen en el extracto.
 TIPOS = {
@@ -37,47 +39,6 @@ CABECERA = ("fecha", "tipo", "producto", "id_producto", "identificador", "cuenta
             "impuesto", "comision", "total_neto", "coste_fifo", "resultado", "moneda",
             "importe_original", "tipo_cambio", "pais_retencion", "pais_retencion_origen",
             "nota")
-
-
-def _es_isin(s):
-    """Un ISIN: dos letras del país, nueve alfanuméricos y un dígito."""
-    return bool(re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}[0-9]", (s or "").upper()))
-
-
-def pais_sugerido(p):
-    """El país que se puede deducir del ISIN (sus dos primeras letras) o del ticker."""
-    if not p:
-        return ""
-    ident = (p.get("identificador") or "").upper()
-    if _es_isin(ident):
-        return ident[:2]
-    cod = (p.get("codigo") or "").strip()
-    if not cod:
-        return ""
-    if "." in cod:
-        return SUFIJO_PAIS.get(cod.rsplit(".", 1)[-1].upper(), "")
-    # Sin sufijo: los tickers sueltos son de EE. UU. (MSFT, COSTCO, ACN…); una cripto
-    # no tiene país de retención.
-    if (p.get("tipo") or "") in ("cripto", "commodity"):
-        return ""
-    return "US"
-
-
-def pais_retencion(mov, p):
-    """(país, de dónde sale) para la retención de un movimiento.
-    Solo tiene sentido si le retuvieron algo."""
-    if not (float(mov.get("impuestos") or 0) > 0):
-        return "", ""
-    propio = (mov.get("paisRetencion") or "").strip().upper()
-    if propio:
-        return propio[:2], "movimiento"
-    del_prod = ((p or {}).get("pais") or "").strip().upper()
-    if del_prod:
-        return del_prod[:2], "producto"
-    sug = pais_sugerido(p)
-    if sug:
-        return sug, "sugerido"
-    return "", ""
 
 
 def bruto_de(mov):
@@ -121,6 +82,7 @@ def filas(cfg, calc, anio="", propietario="", cuenta="", producto=""):
     cuentas = {c["id"]: c for c in cfg.get("cuentas", [])}
     props = {p["id"]: p.get("nombre", p["id"]) for p in cfg.get("propietarios", [])}
     # El coste FIFO y el resultado de cada venta, por id del movimiento.
+    bloque = fiscal.bloque(cfg)
     ventas = {}
     ventas_sin_id = {}      # cálculo viejo guardado (sin id en las ventas): por fecha y unidades
     for p in (calc or {}).get("productos", []):
@@ -145,7 +107,9 @@ def filas(cfg, calc, anio="", propietario="", cuenta="", producto=""):
             continue
         v = ventas.get(m.get("id")) or ventas_sin_id.get(
             (m.get("producto"), m.get("fecha"), round(float(m.get("unidades") or 0), 6)), {})
-        pais, origen_pais = pais_retencion(m, p)
+        # El país solo se enseña si hubo retención (si no, no hay nada que declarar).
+        pais, origen_pais = (fiscal.pais_de(p, m, bloque)
+                             if float(m.get("impuestos") or 0) > 0 else ("", ""))
         out.append({
             "fecha": m.get("fecha", ""),
             "tipo": TIPOS.get(m.get("tipo"), m.get("tipo") or ""),

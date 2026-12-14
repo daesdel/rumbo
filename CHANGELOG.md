@@ -15,6 +15,51 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V1.39 — 14 de diciembre de 2026
+
+**Fiscalidad · sesión 2 de 3 (decisiones manuales).** El bloque `fiscal` de `cartera.json`,
+los ajustes que el usuario manda y que sobreviven a los recálculos. Sigue **sin tocar el
+FIFO** del motor: la regla de los 2 meses solo avisa.
+
+- **Bloque `fiscal`** en `cartera.json`: `compensaciones` (a mano), `paises` (país por
+  producto), `cotizado` (por producto) y `retencionPais` (país por movimiento). Se guarda
+  desde la UI; la web y el CSV lo leen de ahí.
+- **`/api/fiscal`**: GET devuelve la fiscalidad con las decisiones aplicadas; POST guarda el
+  bloque y lo **valida** (años con datos, origen antes que destino y a 4 años como mucho,
+  importe > 0, país de dos letras, producto/movimiento que exista). No recalcula: la
+  fiscalidad no cambia nada del panel.
+- **Compensaciones manuales**: elegir año de origen, año de destino e importe. Se aplican
+  **antes** que el arrastre automático (que usa el 25 % del RCM y los 4 años). Límites
+  comprobados: 25 % de los rendimientos del año de destino y la pérdida pendiente del año
+  de origen.
+- **País de retención**: en la ficha del producto y en la tabla de ajustes (fiscalidad); y
+  en el movimiento. La columna **origen del dato** pasa a ser **movimiento · producto ·
+  sugerido** (ISIN/ticker o el bróker de la cuenta). Retenciones por país calculadas desde
+  los movimientos.
+- **Cotizado** (casilla en la ficha y en ajustes): si cotiza, regla de **2 meses**; si no,
+  **1 año**; cripto y materias primas, **no hay regla**.
+- **Regla de 2 meses (aviso)**: las ventas con pérdida con recompra del mismo producto
+  dentro del plazo salen marcadas como **bloqueadas** con la recompra (unidades y fecha) y
+  no se compensan; el FIFO y el resultado de la venta no se tocan.
+- `irpf.py` (el CSV de la renta) lee ahora el país del bloque fiscal.
+
+### Verificación
+
+- **342 tests** (nuevo `tests/test_fiscal.py`, 10) · `node --check` OK · **0 errores de
+  consola** en la pestaña.
+- Producción (copia): 2025 con **1 pérdida bloqueada** (Amundi S&P 500 Swap, recompra del
+  10-feb) → GPP compensable −90,85 € (la pérdida de 90,98 menos 0,13 bloqueada).
+- Compensación a mano probada en una copia con pérdida pendiente: 30 € de 2025 en 2026
+  rechazada («el máximo es 19,58 €»); 10 € → 2026 compensa 19,58 € (10 a mano + 9,58
+  automática contra el GPP) y la pérdida queda a cero.
+- País COSTCO → GB: sus 15,80 € de retención pasan a **GB · producto**. Tesla marcado
+  «no cotizado»: su venta de −119,33 € pasa a bloqueada (recompra a 6 meses, plazo de 1 año).
+- El bloque queda en `cartera.json`:
+  `{"compensaciones":[{"ejercicio":2026,"origen":2025,"importe":10.0}],"paises":{},
+  "cotizado":{},"retencionPais":{}}`.
+
+---
+
 ## V1.38 — 14 de diciembre de 2026
 
 **Fiscalidad · sesión 1 de 3 (lectura).** Pestaña nueva, entre Rendimiento y Cuentas, que

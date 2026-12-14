@@ -29,7 +29,7 @@ import copy
 import functools
 from collections import defaultdict
 
-from . import almacen, buscar, exportar, importar, irpf, motor, movcsv, plantilla, seguro
+from . import almacen, buscar, exportar, fiscal, importar, irpf, motor, movcsv, plantilla, seguro
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(RAIZ, "app", "web")
@@ -2069,6 +2069,34 @@ def api_exportar_csv():
         nombre = nombre.replace(".csv", "_estandar.csv")
     return Response(texto.encode("utf-8-sig"), mimetype="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
+
+
+@app.get("/api/fiscal")
+def api_fiscal():
+    """La pestaña Fiscalidad: el bloque `fiscal`, las pérdidas (con las compensaciones
+    a mano) y las ventas bloqueadas por la regla de los 2 meses."""
+    cfg = cartera()
+    calc = lee_json(ruta_calculado()) or {}
+    return jsonify(fiscal.resumen(cfg, calc))
+
+
+@app.post("/api/fiscal")
+def api_fiscal_guarda():
+    """Guarda el bloque `fiscal` que manda la UI (ya validado aquí). No recalcula:
+    la fiscalidad no cambia nada del panel."""
+    datos = request.get_json(silent=True) or {}
+    if modo() == "demo":
+        return jsonify(ok=False, errores=[AVISO_DEMO]), 403
+    with cerrojo:
+        ruta = os.path.join(DATOS, "cartera.json")
+        cfg = almacen.carga(ruta)
+        calc = lee_json(ruta_calculado()) or {}
+        errores = fiscal.valida(cfg, calc, datos)
+        if errores:
+            return jsonify(ok=False, errores=errores), 400
+        bloque = fiscal.guarda(cfg, datos)
+        almacen.guarda(ruta, cfg)
+    return jsonify(ok=True, fiscal=bloque)
 
 
 REPO = "https://github.com/daesdel/rumbo"
