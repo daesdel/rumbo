@@ -39,7 +39,7 @@ descarga los movimientos con todo lo que hace falta para el IRPF.
 
 ### Verificación
 
-- **343 tests** verdes (nuevos tests de la exportación: cabecera, separador, BOM, ejercicio,
+- **331 tests** verdes (nuevos tests de la exportación: cabecera, separador, BOM, ejercicio,
   propietario, cuenta, producto, coste FIFO, país, escapado de la nota y endpoint) ·
   `node --check` OK · **0 errores de consola**.
 - Desde la UI (Playwright): ejercicio 2025 → **899 filas**; todos → **1328**; David → 1273;
