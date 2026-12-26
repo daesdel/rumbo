@@ -152,7 +152,7 @@ tr[hidden]{display:none}
 @media(max-width:900px){.rejilla2{grid-template-columns:1fr}}
 
 /* ============================ controles ============================ */
-.segm{display:inline-flex;background:var(--sup2);border:1px solid var(--borde);border-radius:9px;padding:2px}
+.segm{display:inline-flex;flex-wrap:wrap;background:var(--sup2);border:1px solid var(--borde);border-radius:9px;padding:2px}
 .segm button{
   border:0;background:transparent;color:var(--tinta3);font:inherit;font-size:12.5px;
   padding:5px 11px;border-radius:7px;cursor:pointer;transition:.13s;white-space:nowrap;
@@ -769,6 +769,9 @@ html.solo-lectura #btnMovCsv { display:none !important; }
 .dt tr.sub td{color:var(--tinta3)}
 .dt tr.det td{font-size:12px;color:var(--tinta3)}
 #fisSep{background:var(--sup2);border:1px solid var(--borde);border-radius:8px;color:var(--tinta);padding:3px 6px;font:inherit;margin-left:6px}
+/* El selector de «Todas las aportaciones» lleva un botón por producto: en vez de
+   ensanchar la página, se desplaza dentro de su fila. */
+#segTabla{flex-wrap:nowrap;max-width:100%;overflow-x:auto}
 </style>
 </head>
 <body>
@@ -851,8 +854,8 @@ html.solo-lectura #btnMovCsv { display:none !important; }
       <div class="segm" id="segVista"></div>
       <div class="segm" id="segMetrica" hidden></div>
     </header>
-    <div class="filtros" id="filtros"></div>
     <div class="envGraf" id="grafPrincipal"></div>
+    <div class="filtros" id="filtros"></div>
   </section>
 
   <section style="margin-top:26px">
@@ -973,14 +976,14 @@ html.solo-lectura #btnMovCsv { display:none !important; }
   <div class="mesTarjetas" id="perTarjetas"></div>
 
   <section class="tarjeta">
-    <header><h2>Qué ha hecho cada componente</h2><span class="subt" id="perTablaNota"></span></header>
-    <div class="tablaEnv"><table class="dt" id="perTabla"></table></div>
-  </section>
-
-  <section class="tarjeta">
     <header><h2>Tu dinero y el patrimonio en el periodo</h2>
       <span class="subt">Lo que has ido aportando, día a día, frente a lo que vale la cartera</span></header>
     <div class="envGraf" id="grafPeriodo"></div>
+  </section>
+
+  <section class="tarjeta">
+    <header><h2>Qué ha hecho cada componente</h2><span class="subt" id="perTablaNota"></span></header>
+    <div class="tablaEnv"><table class="dt" id="perTabla"></table></div>
   </section>
 </div>
 

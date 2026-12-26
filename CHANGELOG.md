@@ -15,6 +15,41 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V2.01 — 26 de diciembre de 2026
+
+**Layout + quick wins (tanda 1 de 3).**
+
+- **Gráfica encima de la lista**:
+  - **Patrimonio**: la gráfica «Evolución del patrimonio» va justo debajo de la cabecera (rango y vista) y
+    la lista de componentes (`#filtros`) debajo de ella.
+  - **Productos**: la gráfica (con su barra de rango) sube arriba de los campos de la ficha (tipo, ISIN,
+    entidad, cuenta, TER…); el selector de productos se queda arriba.
+  - **Periodo**: la gráfica «Tu dinero y el patrimonio en el periodo» antes de la tabla «Qué ha hecho
+    cada componente».
+  - **Mes** y **Rendimiento**: ya iban like esto; sin cambios.
+- **Rangos que se recuerdan**: los cinco rangos se guardan en `localStorage` (`patrimonio.rango`,
+  `rangoFondo`, `rangoAnual`, `rangoCompara`, `rangoComp`) y se leen al cargar; si no hay nada o no vale,
+  **1A** (el de barras anuales, que no tiene 1A, sigue de «Todo»). Se quitó `reiniciaZoom()`: ya no se
+  reinician al cambiar de pestaña. Test actualizado (`test_los_rangos_de_los_graficos_se_recuerdan`).
+- **Selección de productos en Patrimonio**: «Ver todo» pasa a **«Seleccionar todas»**, nuevo **«Quitar
+  todas»**, y se puede ocultar el último (antes no). Con 0 visibles: mensaje en la gráfica
+  («No hay productos seleccionados…») y hero en 0,00 € con «Vista filtrada · de X totales · ver todo».
+- **Arreglo extra (venía de antes)**: la página se ensanchaba a ~7.000 px (con barra horizontal también en
+  escritorio) por el selector de «Todas las aportaciones» (61 botones en una fila) y las barras de rango.
+  Ahora `.segm` salta de línea y `#segTabla` se desplaza dentro de su fila: 390 y 1600 sin solape.
+
+### Verificación
+
+- **345 tests** · `node --check` OK · **0 errores de consola** (escritorio y móvil).
+- Orden: Patrimonio gráfica y 798 < filtros 1128 · Productos gráfica 764 < ficha 1135 · Periodo gráfica
+  631 < tabla 983 · Mes gráfica 631 < tabla 983 · Rendimiento gráfica 269 < tabla 630.
+- Rango: primera visita **1A** → 3M → recargar → **3M**; ficha 3M, comparador 6M, anual 5 años y comp
+  3M tras recargar. Zoom funcionando (1M cambia el gráfico).
+- «Quitar todas» → 61 filtros apagados, mensaje y hero 0,00 €; «Seleccionar todas» → 61/61.
+- Móvil 390×844: `scrollWidth` 390 en las cinco pestañas (antes 7.041).
+
+---
+
 ## V2.00 — 14 de diciembre de 2026
 
 **Fiscalidad, cerrada.** Tres sesiones —S1 lectura, S2 decisiones manuales y S3 este cierre—

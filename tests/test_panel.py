@@ -57,15 +57,17 @@ def test_los_graficos_de_cada_pestana_tienen_su_sitio():
         assert f'id="{ident}"' in fuente_js, f"falta #{ident} en la plantilla del JS"
 
 
-def test_el_zoom_no_se_recuerda_entre_secciones():
-    """El zoom de los gráficos es de la visita, no del usuario: se reinicia al
-    entrar en cada sección (y el rango del periodo libre de «Periodo», en
-    cambio, sí se guarda: ese es el periodo que el usuario elige)."""
+def test_los_rangos_de_los_graficos_se_recuerdan():
+    """Desde V2.01 el rango de cada gráfico es preferencia del usuario: se guarda en
+    localStorage (patrimonio.rango y, sin prefijo, rangoFondo, rangoAnual, rangoCompara
+    y rangoComp) y se lee al arrancar. Si no hay nada guardado vale 1A (las barras
+    anuales, que no tienen «1A», se quedan en Todo). El zoom ya no se reinicia al
+    cambiar de sección."""
     app = _lee("app.js")
-    assert "function reiniciaZoom()" in app
-    assert "reiniciaZoom();" in app.split("function irA(tab)", 1)[1][:600], \
-        "irA() tiene que reiniciar el zoom de los gráficos al cambiar de sección"
-    # El zoom nunca se guarda en localStorage (el periodo de la pestaña Periodo sí).
-    for k in ["patrimonio.rango", "patrimonio.rangoFondo", "patrimonio.rangoAnual",
-              "patrimonio.rangoCompara", "patrimonio.rangoComp"]:
-        assert k not in app, f"{k} no debe guardarse: el zoom no se recuerda"
+    for k in ["patrimonio.rango", "rangoFondo", "rangoAnual", "rangoCompara", "rangoComp"]:
+        assert f'"{k}"' in app, f"falta la clave de localStorage {k}"
+    assert "function rangoRecordado(" in app, "falta el lector de rangos guardados"
+    assert 'rangoRecordado("patrimonio.rango", RANGOS, "1a")' in app
+    assert "function reiniciaZoom()" not in app, \
+        "el zoom ya no se reinicia al cambiar de sección: los rangos se recuerdan"
+    assert "reiniciaZoom()" not in app

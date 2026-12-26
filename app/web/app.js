@@ -56,13 +56,13 @@
 
   const estado = {
     tab: "patrimonio",
-    rango: "todo",
+    rango: "1a",                    // y se recuerda (ver «rangos guardados» más abajo)
     varRango: "30",                 // ventana activa del bloque de variación (30 días)
-    rangoFondo: "todo",
-    rangoAnual: "todo",
+    rangoFondo: "1a",
+    rangoAnual: "todo",             // las barras anuales no tienen «1A»: su defecto es Todo
     rangoCompara: "1a",
     anioFiscal: null,             // año elegido en Fiscalidad (por defecto, el actual)
-    rangoComp: "todo",
+    rangoComp: "1a",
     vista: "apilado",
     metrica: "patrimonio",          // qué se dibuja en la vista «Total»
     dist: "clase",
@@ -1392,15 +1392,17 @@
   };
   /** Cuántos años enseña el gráfico de barras anuales (0 = todos). */
   const anosDeRango = rangoId => (RANGOS_ANOS.find(x => x.id === rangoId) || {}).anos || 0;
-  /** El zoom de los gráficos NO se recuerda: al cambiar de sección cada uno
-      vuelve a su periodo habitual. */
-  function reiniciaZoom() {
-    estado.rango = "todo";          // Evolución del patrimonio
-    estado.rangoFondo = "todo";     // ficha de un producto
-    estado.rangoAnual = "todo";     // barras por año natural
-    estado.rangoCompara = "1a";     // tú contra el indexado
-    estado.rangoComp = "todo";      // volatilidad, Sharpe y caídas
+  /** El rango de cada gráfico es preferencia del usuario: se recuerda entre visitas
+      en localStorage. Si no hay nada guardado (o no vale), el de por defecto: 1A. */
+  function rangoRecordado(clave, opciones, porDefecto) {
+    const v = recuerda.lee(clave);
+    return opciones.some(x => x.id === v) ? v : porDefecto;
   }
+  estado.rango = rangoRecordado("patrimonio.rango", RANGOS, "1a");
+  estado.rangoFondo = rangoRecordado("rangoFondo", RANGOS, "1a");
+  estado.rangoAnual = rangoRecordado("rangoAnual", RANGOS_ANOS, "todo");
+  estado.rangoCompara = rangoRecordado("rangoCompara", RANGOS, "1a");
+  estado.rangoComp = rangoRecordado("rangoComp", RANGOS, "1a");
 
   function pintaSegm(cont, opciones, activo, alPulsar) {
     if (!cont) return;
@@ -1473,7 +1475,7 @@
       b.title = on ? "Quitar del gráfico y de las métricas" : "Volver a incluirlo";
       b.innerHTML = `<i></i>${esc(p.corto || p.nombre)}<span class="im">${G.fmtEurCorto(valorDe(p))}</span>`;
       b.onclick = () => {
-        if (on) { if (visibles().length <= 1) return; estado.ocultos.add(p.id); }
+        if (on) estado.ocultos.add(p.id);
         else estado.ocultos.delete(p.id);
         pintaPatrimonio();
       };
@@ -1486,18 +1488,24 @@
     const cortos = idsCorto();
     const esLargo = cortos.length > 0 && cortos.length === estado.ocultos.size &&
       cortos.every(id => estado.ocultos.has(id));
+    const todosOcultos = TODOS().length > 0 && TODOS().every(p => estado.ocultos.has(p.id));
     [
-      { id: "todo", et: "Ver todo", act: estado.ocultos.size === 0, fn: () => estado.ocultos.clear() },
-      { id: "largo", et: "Solo largo plazo", act: esLargo, fn: () => { estado.ocultos = new Set(cortos); } },
+      { id: "todo", et: "Seleccionar todas", act: estado.ocultos.size === 0,
+        fn: () => estado.ocultos.clear(),
+        ayuda: "Vuelve a mostrar todos los componentes" },
+      { id: "nada", et: "Quitar todas", act: todosOcultos,
+        fn: () => { estado.ocultos = new Set(TODOS().map(p => p.id)); },
+        ayuda: "Deja el gráfico sin componentes (puedes volver con «Seleccionar todas»)" },
+      { id: "largo", et: "Solo largo plazo", act: esLargo,
+        fn: () => { estado.ocultos = new Set(cortos); },
+        ayuda: "Deja fuera el colchón y el efectivo: solo lo que tienes invertido a largo plazo" },
     ].forEach(pr => {
       if (pr.id === "largo" && !cortos.length) return;
       const b = document.createElement("button");
       b.className = "filtro preset";
       b.setAttribute("aria-pressed", String(pr.act));
       b.textContent = pr.et;
-      b.title = pr.id === "largo"
-        ? "Deja fuera el colchón y el efectivo: solo lo que tienes invertido a largo plazo"
-        : "Vuelve a mostrar todos los componentes";
+      b.title = pr.ayuda;
       b.onclick = () => { pr.fn(); pintaPatrimonio(); };
       cont.appendChild(b);
     });
@@ -1731,6 +1739,15 @@
     const prods = visibles().filter(p => (p.serie || []).some(v => v));
     const cont = $("#grafPrincipal");
     let nota = "";
+
+    // Sin componentes (botón «Quitar todas» o todos desmarcados a mano): en vez de
+    // un gráfico plano en cero, un mensaje.
+    if (!visibles().length) {
+      cont.innerHTML = '<p class="vacio">No hay productos seleccionados. Marca alguno en la lista de '
+        + 'abajo o pulsa «Seleccionar todas».</p>';
+      $("#evolNota").textContent = "";
+      return;
+    }
 
     if (estado.vista === "total") {
       const i0 = desdeIdx();
@@ -2025,7 +2042,9 @@
     pintaHitos(mVis);
     pintaProyeccion();
     pintaTabla();
-    pintaSegm($("#segRango"), RANGOS, estado.rango, id => { estado.rango = id; pintaPatrimonio(); });
+    pintaSegm($("#segRango"), RANGOS, estado.rango, id => {
+      estado.rango = id; recuerda.guarda("patrimonio.rango", id); pintaPatrimonio();
+    });
     const segMet = $("#segMetrica");
     if (segMet) {
       // Las métricas solo tienen sentido sobre el patrimonio: en «Por producto»,
@@ -2812,10 +2831,6 @@
         ${puedeMov ? '<button class="btn" id="btnMovCsv" title="Carga los movimientos de este producto desde un CSV, sin tocar los de los demás">Importar movimientos (CSV)</button>' : ""}
         ${puedeAct ? '<button class="btn" id="btnActPrecio" title="Baja solo el precio de este producto, sin tocar los demás">↻ Actualizar precio</button>' : ""}
       </header>
-      ${p.papel ? `<div class="papel">${esc(p.papel)}</div>` : ""}
-      ${p.indiceDetalle ? `<p style="color:var(--tinta2);font-size:13.5px;margin:0 0 16px">${esc(p.indiceDetalle)}</p>` : ""}
-      <div class="ficha">${campos.map(c => `<div><dt>${esc(c[0])}</dt><dd>${esc(c[1])}${c[2] || ""}</dd></div>`).join("")}</div>
-      <div id="ventanas"></div>
       ${pocos ? '<p class="subt" style="margin:0 0 12px">Solo hay un valor anotado, así que aún no hay curva. Anota más en «Mis datos → Saldos y valores».</p>' : ""}
       <div class="barraGraf">
         <div class="segm" id="segRangoFondo"></div>
@@ -2829,7 +2844,11 @@
         </span>
       </div>
       <div class="envGraf" id="grafFondo"></div>
-      <div class="tramos" id="tramosLey"></div>`;
+      <div class="tramos" id="tramosLey"></div>
+      ${p.papel ? `<div class="papel">${esc(p.papel)}</div>` : ""}
+      ${p.indiceDetalle ? `<p style="color:var(--tinta2);font-size:13.5px;margin:0 0 16px">${esc(p.indiceDetalle)}</p>` : ""}
+      <div class="ficha">${campos.map(c => `<div><dt>${esc(c[0])}</dt><dd>${esc(c[1])}${c[2] || ""}</dd></div>`).join("")}</div>
+      <div id="ventanas"></div>`;
 
     // Movimiento rápido de este producto: el mismo formulario de «Mis datos»
     // (aquí el módulo del editor puede no haber cargado todavía, así que se mira
@@ -2921,7 +2940,7 @@
     // Zoom propio de esta ficha: se puede mirar el producto en un periodo concreto
     // sin que eso cambie el gráfico de la pestaña Patrimonio.
     pintaSegm($("#segRangoFondo"), RANGOS, estado.rangoFondo,
-      id => { estado.rangoFondo = id; pintaFichaFondo(p); });
+      id => { estado.rangoFondo = id; recuerda.guarda("rangoFondo", id); pintaFichaFondo(p); });
     if (hayVL) {
       pintaSegm($("#segSerie"),
         [{ id: "posicion", et: "Mi posición" }, { id: "vl", et: etqVL }],
@@ -3170,11 +3189,11 @@
   function pintaRendimiento() {
     // Zoom de cada gráfico de la pestaña: cada uno el suyo y ninguno se recuerda.
     pintaSegm($("#segRangoAnual"), RANGOS_ANOS, estado.rangoAnual,
-      id => { estado.rangoAnual = id; pintaRendimiento(); });
+      id => { estado.rangoAnual = id; recuerda.guarda("rangoAnual", id); pintaRendimiento(); });
     pintaSegm($("#segRangoCompara"), RANGOS, estado.rangoCompara,
-      id => { estado.rangoCompara = id; pintaRendimiento(); });
+      id => { estado.rangoCompara = id; recuerda.guarda("rangoCompara", id); pintaRendimiento(); });
     pintaSegm($("#segRangoComp"), RANGOS, estado.rangoComp,
-      id => { estado.rangoComp = id; pintaRendimiento(); });
+      id => { estado.rangoComp = id; recuerda.guarda("rangoComp", id); pintaRendimiento(); });
     const ra = D.rentabilidadAnual;
     if (ra && ra.anos.length) {
       // Con filtros encima o viendo en dólares, la rentabilidad de TU cartera se
@@ -3451,9 +3470,6 @@
       location.reload();
       return;
     }
-    // Cada vez que se entra en una sección, sus gráficos vuelven al periodo
-    // habitual: el zoom se elige para mirar algo concreto, no se arrastra.
-    reiniciaZoom();
     estado.tab = tab;
     // Al salir de «Productos» se limpia la búsqueda de chips: al volver, todos.
     if (tab !== "fondos") estado.buscaFondos = "";
