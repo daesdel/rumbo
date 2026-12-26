@@ -15,6 +15,35 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V2.02 — 26 de diciembre de 2026
+
+**Tablas (tanda 2 de 3).**
+
+- **Rendimiento · la tabla de años sigue a la gráfica**: `#tablaAnual` recorta las columnas
+  con el mismo `i0` que la gráfica (cabecera, celdas de cada producto con su «desde», `*` de
+  años parciales y la fila «Tu cartera»). 5A → 5 columnas · 1A → 1 · Todo → todos los años con
+  datos. La nota lo dice.
+- **Rango anual**: se añaden **1 año, 2 años y 3 años** a las barras anuales (1, 2, 3, 5, 10 y
+  Todo) y el valor por defecto de `rangoAnual` pasa a **1A** (como el resto).
+- **Columna fija** al hacer scroll horizontal, en todas las tablas dentro de `.tablaEnv`
+  (CSS común): la primera columna se queda pegada a la izquierda, con fondo opaco, hover y
+  fila destacada respetados, separador y `z-index` para quedar por encima. Variante
+  **`.fija-2`** cuando la 1ª columna es la fecha y la que identifica es la 2ª: **`#tablaMov`**
+  («Todas las aportaciones») y la tabla de **Movimientos** de Mis datos fijan **Producto**.
+  Las previsualizaciones de importación CSV (empiezan por «#») llevan `.sin-fija`: sin columna
+  fija.
+- Probado con scroll táctil (CDP `synthesizeScrollGesture`): en móvil la columna fija se mantiene.
+
+### Verificación
+
+- **345 tests** · `node --check` OK · **0 errores de consola**.
+- Tabla anual: 1 año → 1 columna · 2 → 2 · 3 → 3 · 5 → 5 · 10 → 9 · Todo → 9 (2018–2026).
+- Sticky: `#tablaAnual` (th y td a x=184, env 183) · `#tablaMov` y Movimientos (Producto a
+  x=31, env 30) · previa CSV con `sin-fija` (left: auto, td static).
+- Scroll táctil horizontal en `#tablaMov`: scrollLeft 0 → 222 y la columna fija sigue en x=31.
+
+---
+
 ## V2.01 — 26 de diciembre de 2026
 
 **Layout + quick wins (tanda 1 de 3).**

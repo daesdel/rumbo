@@ -59,7 +59,7 @@
     rango: "1a",                    // y se recuerda (ver «rangos guardados» más abajo)
     varRango: "30",                 // ventana activa del bloque de variación (30 días)
     rangoFondo: "1a",
-    rangoAnual: "todo",             // las barras anuales no tienen «1A»: su defecto es Todo
+    rangoAnual: "1a",               // y se recuerda
     rangoCompara: "1a",
     anioFiscal: null,             // año elegido en Fiscalidad (por defecto, el actual)
     rangoComp: "1a",
@@ -1356,8 +1356,9 @@
   ];
   // Para las barras por año natural el zoom se mide en años, no en días.
   const RANGOS_ANOS = [
-    { id: "5a", et: "5 años", anos: 5 }, { id: "10a", et: "10 años", anos: 10 },
-    { id: "todo", et: "Todo", anos: 0 },
+    { id: "1a", et: "1 año", anos: 1 }, { id: "2a", et: "2 años", anos: 2 },
+    { id: "3a", et: "3 años", anos: 3 }, { id: "5a", et: "5 años", anos: 5 },
+    { id: "10a", et: "10 años", anos: 10 }, { id: "todo", et: "Todo", anos: 0 },
   ];
   /** La ventana de un rango: [primer índice, último índice] dentro de D.fechas.
       Los puntos NO se inventan: se recortan los días que ya hay (fines de semana y
@@ -1400,7 +1401,7 @@
   }
   estado.rango = rangoRecordado("patrimonio.rango", RANGOS, "1a");
   estado.rangoFondo = rangoRecordado("rangoFondo", RANGOS, "1a");
-  estado.rangoAnual = rangoRecordado("rangoAnual", RANGOS_ANOS, "todo");
+  estado.rangoAnual = rangoRecordado("rangoAnual", RANGOS_ANOS, "1a");
   estado.rangoCompara = rangoRecordado("rangoCompara", RANGOS, "1a");
   estado.rangoComp = rangoRecordado("rangoComp", RANGOS, "1a");
 
@@ -3206,6 +3207,7 @@
       // gráfico arranca donde arranca la cartera, sin huecos vacíos a la izquierda.
       const primerDato = Math.max(0, (cartera || []).findIndex(v => v != null));
       const i0 = Math.max(anos ? Math.max(0, ra.anos.length - anos) : 0, primerDato);
+      const anosVis = ra.anos.slice(i0);      // los años que se ven: los de la gráfica y la tabla
       const queAnos = i0 ? ` Enseña los últimos ${ra.anos.length - i0} años.` : "";
       if (cartera) {
         G.barrasSimples($("#grafAnual"), {
@@ -3225,7 +3227,8 @@
       // Solo TU rentabilidad, por producto y año.
       $("#notaTablaAnual").textContent =
         "Tu rentabilidad en cada producto y año, desde el precio real al que compraste y con comisiones. "
-        + "En un año completo coincide con la rentabilidad publicada del producto; el primer año cuenta desde tu primera compra.";
+        + "En un año completo coincide con la rentabilidad publicada del producto; el primer año cuenta desde tu primera compra. "
+        + `Se ven los mismos años que la gráfica (${anosVis.length === 1 ? "1 año" : anosVis.length + " años"}), según el rango de arriba.`;
       const verProducto = false;
       // En dólares la tabla por producto también se recalcula (cambio de cada día);
       // en euros y sin filtros vale la del motor.
@@ -3242,14 +3245,15 @@
         : `<td class="${v >= 0 ? "pos" : "neg"}">${G.fmtPctSigno(v, 1)}` +
           `${d ? `<span class="subt" style="font-weight:400"> · desde ${corto(d)}</span>` : ""}</td>`;
       const prods = visibles().filter(p => tabla[p.id]);
+      // La tabla enseña los MISMOS años que la gráfica (i0): en 1A, una columna; en 5A, cinco.
       $("#tablaAnual").innerHTML =
-        `<thead><tr><th>Producto</th>${ra.anos.map((a, i) =>
-          `<th>${a}${ra.parcial[i] ? " *" : ""}</th>`).join("")}</tr></thead>
+        `<thead><tr><th>Producto</th>${anosVis.map((a, i) =>
+          `<th>${a}${ra.parcial[i0 + i] ? " *" : ""}</th>`).join("")}</tr></thead>
          <tbody>${prods.map(p => `<tr>
            <td><i class="pt" style="background:${color(p)}"></i>${esc(p.corto)}</td>
-           ${tabla[p.id].map((v, i) => celda(v, (desde[p.id] || [])[i])).join("")}
+           ${tabla[p.id].slice(i0).map((v, i) => celda(v, (desde[p.id] || [])[i0 + i])).join("")}
          </tr>`).join("")}</tbody>` +
-        (verProducto || !cartera ? "" : `<tfoot><tr><td>${filtrando() ? "Tu cartera (filtro)" : "Tu cartera"}</td>${cartera.map(v =>
+        (verProducto || !cartera ? "" : `<tfoot><tr><td>${filtrando() ? "Tu cartera (filtro)" : "Tu cartera"}</td>${cartera.slice(i0).map(v =>
           `<td class="${v == null ? "" : v >= 0 ? "pos" : "neg"}">${G.fmtPctSigno(v, 1)}</td>`).join("")}</tr></tfoot>`);
     }
 

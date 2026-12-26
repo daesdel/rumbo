@@ -289,6 +289,26 @@ table.dt td i.pt{width:9px;height:9px;border-radius:3px;display:inline-block;mar
 table.dt tfoot td{padding:9px 13px;text-align:right;border-top:1px solid var(--eje);font-weight:650}
 table.dt tfoot td:first-child{text-align:left}
 .tablaEnv.alto{max-height:420px;overflow-y:auto}
+/* Columna fija: al hacer scroll horizontal se queda la primera (la que identifica la fila). */
+.tablaEnv table.dt:not(.sin-fija) th:first-child,
+.tablaEnv table.dt:not(.sin-fija) td:first-child:not([colspan]){
+  position:sticky;left:0;z-index:2;background:var(--sup);box-shadow:1px 0 0 var(--borde)}
+.tablaEnv table.dt:not(.sin-fija) thead th:first-child{background:var(--sup2);z-index:3}
+.tablaEnv table.dt:not(.sin-fija) tbody tr:hover td:first-child{background:var(--sup2)}
+.tablaEnv table.dt:not(.sin-fija) tbody tr.destacada td:first-child{
+  background:color-mix(in srgb,var(--s1) 13%,var(--sup))}
+/* Cuando la primera columna es la fecha (no es la que identifica la fila), se fija la 2ª: el producto. */
+.tablaEnv table.dt.fija-2:not(.sin-fija) th:first-child,
+.tablaEnv table.dt.fija-2:not(.sin-fija) td:first-child:not([colspan]){
+  position:static;left:auto;z-index:auto;background:transparent;box-shadow:none}
+.tablaEnv table.dt.fija-2:not(.sin-fija) thead th:first-child{background:var(--sup2)}
+.tablaEnv table.dt.fija-2:not(.sin-fija) th:nth-child(2),
+.tablaEnv table.dt.fija-2:not(.sin-fija) td:nth-child(2){
+  position:sticky;left:0;z-index:2;background:var(--sup);box-shadow:1px 0 0 var(--borde)}
+.tablaEnv table.dt.fija-2:not(.sin-fija) thead th:nth-child(2){background:var(--sup2);z-index:3}
+.tablaEnv table.dt.fija-2:not(.sin-fija) tbody tr:hover td:nth-child(2){background:var(--sup2)}
+.tablaEnv table.dt.fija-2:not(.sin-fija) tbody tr.destacada td:nth-child(2){
+  background:color-mix(in srgb,var(--s1) 13%,var(--sup))}
 /* Matriz año × meses de la pestaña Rendimiento: 14 columnas, así que más apretada. */
 table.dt.mini th,table.dt.mini td{padding:5px 7px;font-size:12px}
 .leyenda{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
@@ -914,7 +934,7 @@ html.solo-lectura #btnMovCsv { display:none !important; }
       <div class="sep"></div>
       <div class="segm" id="segTabla"></div>
     </header>
-    <div class="tablaEnv alto"><table class="dt" id="tablaMov"></table></div>
+    <div class="tablaEnv alto"><table class="dt fija-2" id="tablaMov"></table></div>
   </section>
 </div>
 

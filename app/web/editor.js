@@ -889,7 +889,7 @@
           ${cotizables.map(p => `<option value="${esc(p.id)}"${p.id === E.filtro ? " selected" : ""}>${esc(nombre(p))}</option>`).join("")}</select>
         <button class="btn" data-acc="exportarCsv" title="Descargar los movimientos para la declaración de la renta (CSV)">Exportar CSV</button>
         <button class="btn prim" data-acc="nuevoMov">+ Añadir movimiento</button></header>
-      ${filas ? `<div class="tablaEnv alto"><table class="dt"><thead><tr><th>Fecha</th><th style="text-align:left">Producto</th>
+      ${filas ? `<div class="tablaEnv alto"><table class="dt fija-2"><thead><tr><th>Fecha</th><th style="text-align:left">Producto</th>
         <th style="text-align:left">Tipo</th><th style="text-align:left">Cuenta</th><th style="text-align:left">Propietario</th>
         <th>Unidades</th>
         <th title="Lo que dice la operación, antes de impuestos y comisiones">Importe (bruto)</th>
@@ -1028,7 +1028,7 @@
       (j.errores_totales ? ` · <span class="neg">${j.errores_totales} con error${uno(j.errores_totales)}</span>` : "") +
       (mon !== "EUR" ? ` · <span class="csvMon">importes en ${esc(mon)}</span>` : "") + `</div>`;
     const tabla = j.filas.length
-      ? `<div class="tablaEnv"><table class="dt"><thead><tr><th>#</th><th>Fecha</th><th>Tipo</th>
+      ? `<div class="tablaEnv"><table class="dt sin-fija"><thead><tr><th>#</th><th>Fecha</th><th>Tipo</th>
           <th>Unidades</th><th>Importe (${esc(mon)})</th><th>Nota</th></tr></thead>
           <tbody>${j.filas.map(filaCsv).join("")}</tbody></table></div>`
       : "";
