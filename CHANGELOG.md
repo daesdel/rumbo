@@ -26,7 +26,7 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
     entidad, cuenta, TER…); el selector de productos se queda arriba.
   - **Periodo**: la gráfica «Tu dinero y el patrimonio en el periodo» antes de la tabla «Qué ha hecho
     cada componente».
-  - **Mes** y **Rendimiento**: ya iban like esto; sin cambios.
+  - **Mes** y **Rendimiento**: ya iban así; sin cambios.
 - **Rangos que se recuerdan**: los cinco rangos se guardan en `localStorage` (`patrimonio.rango`,
   `rangoFondo`, `rangoAnual`, `rangoCompara`, `rangoComp`) y se leen al cargar; si no hay nada o no vale,
   **1A** (el de barras anuales, que no tiene 1A, sigue de «Todo»). Se quitó `reiniciaZoom()`: ya no se
