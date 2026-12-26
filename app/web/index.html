@@ -224,6 +224,13 @@ body.sinDatos .filtrosGlobales{display:none}
 .selFondo button:hover{color:var(--tinta);border-color:var(--tinta3)}
 .selFondo button[aria-pressed="true"]{background:var(--c);border-color:var(--c);color:#fff;font-weight:600}
 .selFondo button[aria-pressed="true"] i{background:rgba(255,255,255,.9)}
+/* Etiquetas de la lista de Productos: «sin posición» (nunca comprado) o «vendido». */
+.etqPos{font-size:10.5px;line-height:1;padding:3px 6px;border-radius:6px;border:1px solid var(--borde);
+  color:var(--tinta3);background:var(--sup2);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;
+  vertical-align:middle;font-weight:600}
+.etqPos.vend{color:var(--tinta2)}
+.selFondo button[aria-pressed="true"] .etqPos{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.35);color:#fff}
+.filtroFondos{display:flex;align-items:center;gap:10px;margin:14px 0 0}
 
 .ficha{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:2px 20px;
   background:var(--sup2);border-radius:11px;padding:15px 17px;margin-bottom:16px}
@@ -1015,7 +1022,11 @@ html.solo-lectura #btnMovCsv { display:none !important; }
     <button type="button" class="limpiar" hidden title="Limpiar la búsqueda" aria-label="Limpiar la búsqueda">×</button>
     <span class="cuenta"></span>
   </div>
-  <div class="selFondo" id="selFondo" style="margin-top:18px"></div>
+  <div class="filtroFondos">
+    <span class="subt">Ver</span>
+    <div class="segm" id="segFiltroFondos"></div>
+  </div>
+  <div class="selFondo" id="selFondo" style="margin-top:12px"></div>
   <section class="tarjeta" id="fondoFicha"></section>
   <section class="tarjeta" id="fondoExpo" hidden></section>
   <section class="tarjeta" id="fondoTabla"></section>

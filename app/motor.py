@@ -295,6 +295,21 @@ def a_euros(serie, serie_fx):
     return out
 
 
+def ventanas_precio(nav, n, fecha_extracto, eje_iso):
+    """Rentabilidad del PRECIO (no de tu dinero) en 1m, 3m, 6m, ytd y 1a."""
+    out = {}
+    ult = next((v for v in reversed(nav) if v), None)
+    for k, dias in (("1m", 30), ("3m", 91), ("6m", 182), ("1a", 365)):
+        i = n - 1 - dias
+        base = next((nav[j] for j in range(max(i, 0), n) if nav[j]), None) if i >= 0 else None
+        out[k] = r4(ult / base - 1) if (base and ult) else None
+    ini_ano = f"{fecha_extracto.year}-01-01"
+    iy = next((i for i, f in enumerate(eje_iso) if f >= ini_ano), None)
+    base = next((nav[j] for j in range(iy, n) if nav[j]), None) if iy is not None else None
+    out["ytd"] = r4(ult / base - 1) if (base and ult) else None
+    return out
+
+
 def lee_cache(ruta):
     if os.path.exists(ruta):
         try:
@@ -1022,6 +1037,31 @@ def construir(cfg, carpeta, descargar=True):
 
     # ---- primera pasada: movimientos, precio actual y fechas ----
     productos, otros, pasivos, primera = [], [], [], None
+    sin_posicion = []        # productos de «Mis datos» sin cartera: solo se ven en Productos
+
+    def a_sin_posicion(p):
+        """Un producto de «Mis datos» que no está en la cartera (sin compras, sin valores
+        anotados o sin precio). Va a D.sinPosicion con forma de producto pero sin posición:
+        así se puede ver su precio y su MACD en la pestaña Productos."""
+        p["sinPosicion"] = True
+        p["participaciones"] = 0
+        p["valor"] = 0.0
+        p["aportado"] = None
+        p["plusvalia"] = 0.0
+        p["rentabilidad"] = 0.0
+        p["tir"] = 0.0
+        p["realizado"] = 0.0
+        p["dividendos"] = 0.0
+        p["intereses"] = 0.0
+        p["impuestosPagados"] = 0.0
+        p["comisiones"] = 0.0
+        p["ventas"] = []
+        p["eventos"] = []
+        p["flujos"] = []
+        p["aportaciones"] = []
+        p["tramos"] = None
+        p["ventanas"] = None
+        sin_posicion.append(p)
 
     for p in productos_cfg:
         if relacionados.get(p["id"]):
@@ -1047,7 +1087,7 @@ def construir(cfg, carpeta, descargar=True):
 
         if clave in ("efectivo", "deuda"):
             if not snaps:
-                aviso(f"{p['corto']}: todavía no tiene ningún saldo anotado.")
+                a_sin_posicion(p)
                 continue
             p["snapshots"] = snaps
             (otros if clave == "efectivo" else pasivos).append(p)
@@ -1074,11 +1114,14 @@ def construir(cfg, carpeta, descargar=True):
             else:
                 aviso(f"{p['corto']}: no encuentro su precio en {p['fuentePrecio']}. "
                       "Comprueba el identificador o mete su valor a mano.")
+                a_sin_posicion(p)
                 continue
 
         if cotiza:
             if not mv["eventos"]:
-                aviso(f"{p['corto']}: no tiene compras anotadas, lo dejo fuera.")
+                # Sin compras: no está en la cartera, pero su precio se ve en Productos.
+                p["_precio"] = serie
+                a_sin_posicion(p)
                 continue
             # El panel distingue fondos (valor liquidativo) del resto (cotizacion).
             p["origen"] = "csv" if clave in ("fondo", "pension") else "ordenes"
@@ -1102,7 +1145,7 @@ def construir(cfg, carpeta, descargar=True):
         else:
             p["origen"] = "manual"
             if not snaps:
-                aviso(f"{p['corto']}: todavía no tiene ningún valor anotado.")
+                a_sin_posicion(p)
                 continue
             p["snapshots"] = snaps
             for m in movs:
@@ -1132,7 +1175,7 @@ def construir(cfg, carpeta, descargar=True):
     def _dueño_de(m):
         return (m.get("propietario") or prop_de_cuenta.get(m.get("cuenta") or "", "") or "")
 
-    for p in productos + otros + pasivos:
+    for p in productos + otros + pasivos + sin_posicion:
         p.setdefault("propietario", "")
         p.setdefault("cuenta", "")
         if not p.get("propietario"):
@@ -1154,7 +1197,7 @@ def construir(cfg, carpeta, descargar=True):
         p["propietario"] = max(p["duenos"], key=p["duenos"].get)
         cta = next((c for c in cfg.get("cuentas", []) if c["id"] == p.get("cuenta")), None)
         p["cuentaNombre"] = cta["nombre"] if cta else ""
-    for p in otros + pasivos:
+    for p in otros + pasivos + sin_posicion:
         p["duenos"] = {p["propietario"]: 1.0}
         cta = next((c for c in cfg.get("cuentas", []) if c["id"] == p.get("cuenta")), None)
         p["cuentaNombre"] = cta["nombre"] if cta else ""
@@ -1169,6 +1212,23 @@ def construir(cfg, carpeta, descargar=True):
     eje_iso = [f.isoformat() for f in eje]
     n = len(eje)
     print(f"\n=== 2. Serie diaria: {eje_iso[0]} -> {eje_iso[-1]} ({n} dias) ===")
+
+    # ---- productos de «Mis datos» sin cartera: solo su serie de precio ----
+    for p in sin_posicion:
+        p["serie"] = [None] * n
+        p["serieAportado"] = [None] * n
+        p["slotColor"] = PALETA.get(p.get("slot", 1), PALETA[1])
+        if p.get("_precio"):
+            p["navSerie"] = [r4(v) for v in rellenar(p["_precio"], eje)]
+            p["nav"] = valor_en(p["_precio"], fecha_extracto, margen=3650)
+            p["navFecha"] = fecha_en(p["_precio"], fecha_extracto, 3650)
+            p["ventanas"] = ventanas_precio(p["navSerie"], n, fecha_extracto, eje_iso)
+            p["desde"] = next((f for f, v in zip(eje_iso, p["navSerie"]) if v), None)
+        else:
+            p["navSerie"] = None
+            p["nav"] = None
+            p["navFecha"] = None
+            p["desde"] = None
 
     # ---- segunda pasada: series de valor diarias ----
     for p in productos:
@@ -1286,18 +1346,7 @@ def construir(cfg, carpeta, descargar=True):
 
         # rendimiento del subyacente en varias ventanas
         if p.get("navSerie"):
-            nav = p["navSerie"]
-            ventanas = {"1m": 30, "3m": 91, "6m": 182, "1a": 365}
-            p["ventanas"] = {}
-            ult = next((v for v in reversed(nav) if v), None)
-            for k, dias in ventanas.items():
-                i = n - 1 - dias
-                base = next((nav[j] for j in range(max(i, 0), n) if nav[j]), None) if i >= 0 else None
-                p["ventanas"][k] = r4(ult / base - 1) if (base and ult) else None
-            ini_ano = f"{fecha_extracto.year}-01-01"
-            iy = next((i for i, f in enumerate(eje_iso) if f >= ini_ano), None)
-            base = next((nav[j] for j in range(iy, n) if nav[j]), None) if iy is not None else None
-            p["ventanas"]["ytd"] = r4(ult / base - 1) if (base and ult) else None
+            p["ventanas"] = ventanas_precio(p["navSerie"], n, fecha_extracto, eje_iso)
 
         etq = p["corto"]
         rr = f"{p['rentabilidad']*100:+6.2f}%" if p.get("rentabilidad") is not None else "    n/d"
@@ -1439,7 +1488,7 @@ def construir(cfg, carpeta, descargar=True):
     dividendos_total = round(dividendos_total + dividendos_cuenta, 2)
     impuestos_total = round(sum(p.get("impuestosPagados") or 0 for p in productos) + impuestos_cuenta, 2)
 
-    for p in productos + ser_otros + ser_pasivos:
+    for p in productos + ser_otros + ser_pasivos + sin_posicion:
         p["peso"] = r4(p["valor"] / patrimonio) if patrimonio else 0
 
     # agregados
@@ -1964,6 +2013,7 @@ def construir(cfg, carpeta, descargar=True):
         "fechaExtracto": fecha_extracto.isoformat(),
         "fechas": eje_iso,
         "productos": productos,
+        "sinPosicion": sin_posicion,
         "otrosActivos": ser_otros,
         "pasivos": ser_pasivos,
         "total": {
@@ -2006,7 +2056,7 @@ def construir(cfg, carpeta, descargar=True):
         "avisos": AVISOS,
     }
 
-    for p in productos + otros + pasivos + ser_otros + ser_pasivos:
+    for p in productos + otros + pasivos + ser_otros + ser_pasivos + sin_posicion:
         for k in [k for k in p if k.startswith("_")]:
             p.pop(k)
 

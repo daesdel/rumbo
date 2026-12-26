@@ -917,3 +917,64 @@ def test_el_indice_empieza_cuando_empieza_la_cartera_y_no_se_hunde(tmp_path):
     # Y las métricas de riesgo empiezan cuando empieza la cartera, no en 2024
     m = next(c for c in datos["comparador"] if c.get("real"))["metricas"]
     assert m["desde"] >= "2025-03-01"
+
+
+def test_producto_sin_compras_va_a_sin_posicion_y_no_cambia_el_panel(tmp_path):
+    """Un producto cotizable de «Mis datos» sin compras no está en la cartera, pero
+    sale en D.sinPosicion para poder ver su precio (y su MACD) en Productos. No entra
+    en D.productos ni toca los totales. Lo que no tiene precio (manual sin valores)
+    también sale, sin serie."""
+    (tmp_path / "cache").mkdir()
+    (tmp_path / "cache" / "AAA.json").write_text(json.dumps(
+        {"2025-01-02": 100.0, "2025-05-30": 110.0}), encoding="utf-8")
+    (tmp_path / "cache" / "USDEUR_X.json").write_text(json.dumps(
+        {"2025-01-02": 0.92, "2025-05-30": 0.80}), encoding="utf-8")
+    cfg = {
+        "titular": "Prueba",
+        "productos": [
+            {"id": "fondo", "nombre": "Fondo", "corto": "Fondo", "tipo": "otro",
+             "fuente": "manual", "clase": "Fondos", "slot": 1},
+            {"id": "acc", "nombre": "Acción", "corto": "Acción", "tipo": "accion",
+             "fuente": "yahoo", "codigo": "AAA", "moneda": "USD"},
+            {"id": "cta", "nombre": "Cuenta", "corto": "Cuenta", "tipo": "efectivo",
+             "fuente": "manual"},
+            {"id": "man", "nombre": "Manual", "corto": "Manual", "tipo": "otro",
+             "fuente": "manual"},
+        ],
+        "movimientos": [
+            {"id": "m1", "fecha": "2025-01-01", "producto": "fondo",
+             "tipo": "compra", "unidades": 10, "importe": 1000.0},
+        ],
+        "valoraciones": [
+            {"id": "v1", "producto": "fondo", "fecha": "2025-06-01", "valor": 1200.0},
+            {"id": "v2", "producto": "cta", "fecha": "2025-06-01", "valor": 500.0},
+        ],
+    }
+    datos = motor.construir(cfg, str(tmp_path), descargar=False)
+
+    # Los totales son los de siempre: 1.200 fondo + 500 cuenta = 1.700
+    assert datos["total"]["patrimonio"] == pytest.approx(1700.0)
+
+    # El cotizable sin compras NO está en productos; sí en sinPosicion con su precio
+    ids = {p["id"] for p in datos["productos"]}
+    assert "acc" not in ids
+    sp = {p["id"]: p for p in datos["sinPosicion"]}
+    assert set(sp) == {"acc", "man"}
+    a = sp["acc"]
+    assert a["sinPosicion"] is True
+    assert a["participaciones"] == 0
+    assert a["valor"] == 0
+    assert a["aportado"] is None
+    assert a["peso"] == 0
+    assert a["serie"] and all(v is None for v in a["serie"])
+    assert a["navSerie"] and any(v for v in a["navSerie"])
+    assert a["nav"] and a["navFecha"]
+    assert set(a["ventanas"]) == {"1m", "3m", "6m", "ytd", "1a"}
+    assert a["desde"] == "2025-01-02"
+    # El manual sin valores anotados: sin serie, pero también en la lista
+    m = sp["man"]
+    assert m["navSerie"] is None
+    assert m["nav"] is None
+    assert m["desde"] is None
+    # Y el aviso de «lo dejo fuera» ya no sale: ahora está en Productos
+    assert not any("no tiene compras anotadas" in x for x in datos["avisos"])

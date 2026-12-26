@@ -68,6 +68,9 @@
     dist: "clase",
     fondo: null,
     buscaFondos: "",
+    // Productos: «todos» (incluye los que no están en cartera y los vendidos) o «con»
+    // (solo los que tienen posición). Se recuerda, como los demás filtros.
+    filtroFondos: recuerda.lee("productos.filtro") === "con" ? "con" : "todos",
     serieDetalle: "posicion",
     mes: (D.resumenMensual || []).length - 1,
     anual: "mia",
@@ -1203,6 +1206,21 @@
     return out;
   };
   const visibles = () => TODOS().filter(p => !estado.ocultos.has(p.id));
+  /* Productos de «Mis datos» que no están en la cartera (sin compras, sin saldo o sin
+     precio): se ven SOLO en la pestaña Productos, para poder mirar su precio y su MACD.
+     No entran en TODOS(): Patrimonio, KPIs y «Componentes de la cartera» no cambian. */
+  const SIN_POSICION = () => {
+    const out = [];
+    (D.sinPosicion || []).forEach(p => {
+      if (!pasaMoneda(p)) return;
+      const f = factorDe(p);
+      if (f <= 1e-9) return;
+      const b = baseConv(p);
+      out.push(f === 1 ? Object.assign({}, b, { _f: 1 }) : escala(b, f));
+    });
+    return out;
+  };
+  const FONDOS = () => TODOS().concat(SIN_POSICION());
   const filtrando = () => estado.ocultos.size > 0 || filtrosActivos();
   const buscaProd = id => TODOS().find(p => p.id === id);
   // En un atributo hace falta escapar también las comillas: el nombre de una
@@ -2693,7 +2711,16 @@
      PESTAÑA 3 · FONDOS
      ================================================================ */
   function pintaFondos() {
-    const lista = TODOS();
+    const todos = FONDOS();
+    const lista = estado.filtroFondos === "con"
+      ? todos.filter(p => !p.sinPosicion && !vendido(p)) : todos;
+    pintaSegm($("#segFiltroFondos"),
+      [{ id: "todos", et: "Todos" }, { id: "con", et: "Con posición" }],
+      estado.filtroFondos, id => {
+        estado.filtroFondos = id;
+        recuerda.guarda("productos.filtro", id);
+        pintaFondos();
+      });
     if (!lista.length) {
       $("#selFondo").innerHTML = "";
       $("#fondoFicha").innerHTML = `<header><h2>Nada bajo estos filtros</h2></header>
@@ -2704,8 +2731,8 @@
       if ($("#buscaFondos")) $("#buscaFondos").hidden = true;
       return;
     }
-    if (!estado.fondo || !buscaProd(estado.fondo)) estado.fondo = lista[0].id;
-    const p = buscaProd(estado.fondo);
+    if (!estado.fondo || !lista.some(x => x.id === estado.fondo)) estado.fondo = lista[0].id;
+    const p = lista.find(x => x.id === estado.fondo);
 
     const barra = $("#buscaFondos");
     if (barra) barra.hidden = false;
@@ -2715,7 +2742,7 @@
       b.style.setProperty("--c", color(x));
       b.setAttribute("aria-pressed", String(x.id === estado.fondo));
       b.dataset.busca = buscaDeFondo(x);
-      b.innerHTML = `<i></i>${esc(x.corto || x.nombre)}`;
+      b.innerHTML = `<i></i>${esc(x.corto || x.nombre)}${etiquetaPosicion(x)}`;
       b.onclick = () => { estado.fondo = x.id; pintaFondos(); };
       $("#selFondo").appendChild(b);
     });
@@ -2724,6 +2751,15 @@
     pintaFichaFondo(p);
     pintaExposicion(p);
     pintaTablaFondo(p);
+  }
+
+  /** Etiqueta de la posición de un producto en la lista de Productos: «sin posición»
+      (está en Mis datos pero nunca se compró) o «vendido» (tuvo posición y se vendió del
+      todo). Los que tienen posición van sin etiqueta. */
+  function etiquetaPosicion(p) {
+    if (p.sinPosicion) return ' <span class="etqPos">sin posición</span>';
+    if (vendido(p)) return ' <span class="etqPos vend">vendido</span>';
+    return "";
   }
 
   /** Todo por lo que se puede encontrar un producto en el buscador de chips: nombre,
@@ -2795,7 +2831,9 @@
 
   function pintaFichaFondo(p) {
     const sec = $("#fondoFicha");
+    const sinPos = !!p.sinPosicion;      // está en Mis datos pero nunca se compró
     sec.style.setProperty("--c", color(p));
+    // El 4º elemento de cada campo: «solo si hay posición» (para ocultarlo en los sin posición).
     const campos = [
       ["Tipo", p.tipo], ["ISIN", p.isin], ["Índice que replica", p.indice],
       ["Comisión anual (TER)", p.ter != null ? G.fmtPct(p.ter, 2) : null],
@@ -2804,22 +2842,22 @@
       // se hereda al pulsar «+ Anotar movimiento»), así que tiene que verse aquí.
       ["Cuenta", p.cuentaNombre],
       ["Política", p.politica], ["Mercado", p.mercado],
-      [p.origen ? "Primera aportación" : "Primer dato anotado", p.desde ? G.fmtFecha(p.desde) : null],
+      [p.origen ? "Primera aportación" : "Primer dato anotado", p.desde ? G.fmtFecha(p.desde) : null, null, true],
       [p.etqUnidades || "Participaciones",
         p.titulos != null ? G.nfNum.format(p.titulos)
-          : p.participaciones != null ? G.nfNum.format(p.participaciones) : null],
-      ["Precio medio de compra", p.precioMedio != null ? G.fmtEur(p.precioMedio) : null],
+          : p.participaciones != null ? G.nfNum.format(p.participaciones) : null, null, true],
+      ["Precio medio de compra", p.precioMedio != null ? G.fmtEur(p.precioMedio) : null, null, true],
       [p.etqPrecio || "Valor liquidativo",
         p.nav != null ? G.fmtEur(p.nav) + (p.navFecha ? " · cierre del " + G.fmtFechaCorta(p.navFecha) : "") : null],
       ["Fuente del precio", p.fuenteTexto || p.fuentePrecio],
       ["Plusvalía ya materializada", p.realizado ? G.fmtEur(p.realizado) : null,
-        p.realizado ? ' <button class="btn mini" data-acc="desgloseRealizado">ver desglose</button>' : null],
-      ["Peso en el patrimonio", p.peso != null ? G.fmtPct(p.peso, 1) : null],
-    ].filter(c => c[0] && c[1]);
+        p.realizado ? ' <button class="btn mini" data-acc="desgloseRealizado">ver desglose</button>' : null, true],
+      ["Peso en el patrimonio", p.peso != null ? G.fmtPct(p.peso, 1) : null, null, true],
+    ].filter(c => c[0] && c[1] && !(sinPos && c[3]));
 
     const hayVL = !!(p.navSerie && p.navSerie.some(v => v));
     const etqVL = p.etqPrecio || "Valor liquidativo";
-    const pocos = (p.serie || []).filter(v => v != null).length < 5;
+    const pocos = !sinPos && (p.serie || []).filter(v => v != null).length < 5;
     const puedeAct = p.fuente !== "manual" || !!p.urlFuente;
     // El formulario de movimientos no lista las cuentas de efectivo ni las deudas
     // (esas se anotan como saldo), así que ahí no tiene sentido el botón.
@@ -2827,7 +2865,7 @@
 
     sec.innerHTML = `
       <header>
-        <h2><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${color(p)};margin-right:9px"></span>${esc(p.nombre)}</h2>
+        <h2><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${color(p)};margin-right:9px"></span>${esc(p.nombre)}</h2>${etiquetaPosicion(p)}
         ${puedeMov ? '<button class="btn prim" id="btnMovFicha" title="Abre el formulario de siempre con este producto ya elegido">+ Anotar movimiento</button>' : ""}
         ${puedeMov ? '<button class="btn" id="btnMovCsv" title="Carga los movimientos de este producto desde un CSV, sin tocar los de los demás">Importar movimientos (CSV)</button>' : ""}
         ${puedeAct ? '<button class="btn" id="btnActPrecio" title="Baja solo el precio de este producto, sin tocar los demás">↻ Actualizar precio</button>' : ""}
@@ -2835,7 +2873,7 @@
       ${pocos ? '<p class="subt" style="margin:0 0 12px">Solo hay un valor anotado, así que aún no hay curva. Anota más en «Mis datos → Saldos y valores».</p>' : ""}
       <div class="barraGraf">
         <div class="segm" id="segRangoFondo"></div>
-        ${hayVL ? '<div class="segm" id="segSerie"></div>' : ""}
+        ${hayVL && !sinPos ? '<div class="segm" id="segSerie"></div>' : ""}
         <span class="rangoFechas" id="rangoGraf" ${estado.rangoFondo === "pers" ? "" : "hidden"}>
           <input type="date" id="grafDesde" aria-label="Desde" value="${escAttr(estado.rangoDesde || D.fechas[0])}"
                  min="${escAttr(D.fechas[0])}" max="${escAttr(D.fechaExtracto)}">
@@ -2924,7 +2962,7 @@
     }
     // Tu posición y el comportamiento del producto van en filas separadas:
     // el "1 año" del bitcoin es del precio, no de tu dinero.
-    let html = `<div class="ventanas"><span class="grupoEtq">Tu posición</span>` +
+    let html = sinPos ? "" : `<div class="ventanas"><span class="grupoEtq">Tu posición</span>` +
       res.map(r => `<div class="ventana"><div class="e">${r[0]}</div><div class="v">${r[1]}</div></div>`).join("") +
       `</div>`;
     if (p.ventanas) {
@@ -2942,7 +2980,7 @@
     // sin que eso cambie el gráfico de la pestaña Patrimonio.
     pintaSegm($("#segRangoFondo"), RANGOS, estado.rangoFondo,
       id => { estado.rangoFondo = id; recuerda.guarda("rangoFondo", id); pintaFichaFondo(p); });
-    if (hayVL) {
+    if (hayVL && !sinPos) {
       pintaSegm($("#segSerie"),
         [{ id: "posicion", et: "Mi posición" }, { id: "vl", et: etqVL }],
         estado.serieDetalle, id => { estado.serieDetalle = id; pintaFichaFondo(p); });
@@ -2953,7 +2991,8 @@
     if (hG) hG.onchange = () => { estado.rangoHasta = hG.value || D.fechaExtracto; pintaFichaFondo(p); };
     // Tooltip de cada ventana: contra qué fecha compara. Es lo que explica que «1A»
     // baje mientras «6M» sube: cada una parte de un día distinto.
-    const serieTip = (hayVL && estado.serieDetalle === "vl") ? (p.navSerie || []) : (p.serie || []);
+    const verVL = hayVL && (sinPos || estado.serieDetalle === "vl");
+    const serieTip = verVL ? (p.navSerie || []) : (p.serie || []);
     document.querySelectorAll("#segRangoFondo button").forEach(b => {
       const id = b.dataset.id;
       const [i0] = ventanaDe(id);
@@ -2963,7 +3002,6 @@
         : `${b.textContent}: desde el ${G.fmtFecha(f0)}, ${G.fmtEur(v0)}`;
     });
 
-    const verVL = hayVL && estado.serieDetalle === "vl";
     const paleta = tonos(color(p));
     const rangoFondo = estado.rangoFondo;
     const fechas = cortaDe(D.fechas, rangoFondo);
@@ -3010,7 +3048,11 @@
               pos: G.css("--pos"), neg: G.css("--neg") },
           ] }
       : null;
-    G.lineaConEventos($("#grafFondo"), {
+    if (sinPos && !hayVL) {
+      // Manual sin precio (o efectivo sin saldo): no hay serie que dibujar.
+      $("#grafFondo").innerHTML = '<p class="vacio">Sin serie de precios: este producto es manual y '
+        + 'todavía no tiene ningún valor anotado. Anótalo en «Mis datos → Saldos y valores».</p>';
+    } else G.lineaConEventos($("#grafFondo"), {
       fechas,
       indicador,
       valores: cortaDe(verVL ? p.navSerie : p.serie, rangoFondo),
@@ -3073,7 +3115,9 @@
     const filas = (p.aportaciones || []).filter(a => a.importe).slice().reverse();
     if (!filas.length) {
       sec.innerHTML = `<header><h2>Aportaciones</h2></header>
-        <p class="vacio">Este componente no tiene aportaciones registradas: solo anotas su valor.</p>`;
+        <p class="vacio">${p.sinPosicion
+          ? "Sin aportaciones: este producto no está en cartera (está en «Mis datos» y nunca se ha comprado)."
+          : "Este componente no tiene aportaciones registradas: solo anotas su valor."}</p>`;
       return;
     }
     const esFondo = p.tipoClave === "fondo" || p.tipoClave === "pension";

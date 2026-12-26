@@ -15,6 +15,47 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V2.03 — 26 de diciembre de 2026
+
+**Productos sin posición (tanda 3 de 3).**
+
+- **Los productos de «Mis datos» que no están en cartera salen en Productos**:
+  `D.sinPosicion` (lista nueva del motor) con los que no tienen compras, no tienen saldo
+  anotado o no tienen precio. Forma de producto pero sin posición (participaciones 0, valor 0,
+  aportado `null`, serie a nulos, aportaciones/eventos/ventas/flujos vacíos, realizado… 0,
+  peso 0) y **sí** `navSerie`, `nav`, `navFecha`, `ventanas` y `desde` (primer dato de precio).
+  - **AMD** (acción de Yahoo sin compras) sale con su serie de precios entera; los **7 efectivos
+    sin saldo** salen con «Sin serie de precios».
+  - Ya no se emite el aviso «no tiene compras anotadas, lo dejo fuera».
+  - `TODOS()` **no se toca**: Patrimonio, KPIs y «Componentes de la cartera» siguen igual
+    (mismos 51 componentes y los mismos totales).
+  - Test nuevo: `test_producto_sin_compras_va_a_sin_posicion_y_no_cambia_el_panel`.
+- **Etiquetas** en la lista de Productos: **«sin posición»** (nunca comprado) y **«vendido»**
+  (los 10 que tuvieron posición y se vendieron del todo; antes no llevaban ninguna).
+- **Ficha de un producto sin posición**: fuera «Tu posición» (Aportado / Valor hoy / Plusvalía /
+  TIR) y los campos Participaciones, Precio medio, Peso y Primera aportación; se queda «El
+  precio, lo tuvieras o no» + ventanas; gráfica **forzada a VL** (sin conmutador Mi posición |
+  VL); MACD igual; «Aportaciones a este producto» → «Sin aportaciones: este producto no está en
+  cartera».
+- **Filtro en Productos**: «Todos» / «Con posición», recordado en `localStorage`
+  (`productos.filtro`); por defecto «Todos». «Con posición» esconde los sin posición y los
+  vendidos.
+- **Manual sin serie**: mensaje «Sin serie de precios…» en vez de «Sin datos en este rango».
+
+### Verificación
+
+- **346 tests** · `node --check` OK · **0 errores de consola**.
+- Productos: 69 chips · 8 «sin posición» · 10 «vendido» · «Con posición» → 51 y 0 etiquetas;
+  recargar mantiene el filtro.
+- AMD: gráfica + MACD (12, 26, 9) · VL, sin «Tu posición», sin `#segSerie`, campos Tipo / Precio
+  / Fuente, ventanas del precio, «Sin aportaciones…».
+- REVOLUT_USD: «Sin serie de precios…». Bitcoin: todo como antes (Tu posición + conmutador +
+  aportaciones).
+- Patrimonio intacto: 51 chips y 73.957,66 €.
+- Móvil 390: `scrollWidth` 390, sin errores.
+
+---
+
 ## V2.02 — 26 de diciembre de 2026
 
 **Tablas (tanda 2 de 3).**
