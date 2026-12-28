@@ -1826,12 +1826,20 @@ def construir(cfg, carpeta, descargar=True):
         dif = (serie_ap_total[i] or 0) - (serie_ap_total[i - 1] or 0)
         if abs(dif) >= 0.005:
             flujo_total[i] = dif
-    comparacion = None
-    if any(flujo_total):
-        tuya = [round(v, 2) for v in serie_total]
-        i0 = next(i for i in range(n) if flujo_total[i] or tuya[i])
-        aportado_c = [round(serie_ap_total[i], 2) if i >= i0 else None for i in range(n)]
-        flujos_c = [(d(eje_iso[i]), -flujo_total[i]) for i in range(n) if flujo_total[i]]
+
+    def _compara(serie_val, flujos_dia, serie_ap):
+        """«¿Y si lo hubieras metido todo en un indexado?» para una serie de valor y sus
+        flujos diarios (dinero que entra, en positivo): mismas fechas, mismo dinero.
+        Devuelve el bloque `comparacion` (o None si no hay nada que comparar)."""
+        if not any(flujos_dia):
+            return None
+        # serie_inv lleva None los días anteriores a la primera inversión (serie_total no).
+        tuya = [round(v, 2) if v is not None else None for v in serie_val]
+        i0 = next((i for i in range(n) if flujos_dia[i] or tuya[i]), None)
+        if i0 is None or tuya[-1] is None:
+            return None
+        aportado_c = [round(serie_ap[i], 2) if i >= i0 else None for i in range(n)]
+        flujos_c = [(d(eje_iso[i]), -flujos_dia[i]) for i in range(n) if flujos_dia[i]]
 
         refs = []
         for rid, ref in REFERENCIAS.items():
@@ -1842,10 +1850,10 @@ def construir(cfg, carpeta, descargar=True):
             unidades, serie_r, antes = [0.0] * len(precios), [], False
             for i in range(n):
                 pr_hoy = [precios[k][i] or primeros[k] for k in range(len(precios))]
-                if flujo_total[i]:
+                if flujos_dia[i]:
                     antes = antes or any(precios[k][i] is None for k in range(len(precios)))
                     for k, (_, peso) in enumerate(ref["piezas"]):
-                        unidades[k] += flujo_total[i] * peso / pr_hoy[k]
+                        unidades[k] += flujos_dia[i] * peso / pr_hoy[k]
                 valor_r = sum(unidades[k] * pr_hoy[k] for k in range(len(precios)))
                 serie_r.append(round(valor_r, 2) if i >= i0 else None)
             refs.append({"id": rid, "nombre": ref["nombre"], "detalle": ref["detalle"],
@@ -1857,11 +1865,25 @@ def construir(cfg, carpeta, descargar=True):
                                     for k, (sim, peso) in enumerate(ref["piezas"])],
                          "aviso": ("Tienes aportaciones anteriores a los precios de esta referencia: "
                                    "para esas se usa su primer precio conocido.") if antes else None})
-        if refs:
-            comparacion = {"desde": eje_iso[i0], "tuya": [v if i >= i0 else None for i, v in enumerate(tuya)],
-                           "aportado": aportado_c, "tuValor": tuya[-1],
-                           "tuTir": r4(xirr(flujos_c + [(fecha_extracto, tuya[-1])])),
-                           "referencias": refs}
+        if not refs:
+            return None
+        return {"desde": eje_iso[i0], "tuya": [v if i >= i0 else None for i, v in enumerate(tuya)],
+                "aportado": aportado_c, "tuValor": tuya[-1],
+                "tuTir": r4(xirr(flujos_c + [(fecha_extracto, tuya[-1])])),
+                "referencias": refs}
+
+    # La comparación de siempre: TODO el patrimonio (productos, efectivo y deudas).
+    comparacion = _compara(serie_total, flujo_total, serie_ap_total)
+    # La misma comparación solo con la PARTE INVERTIDA (los mismos productos que el
+    # índice TWR: sin cuentas de efectivo ni deudas). Es la que cuadra con el TWR.
+    serie_ap_inv = [round(sum((p["serieAportado"][i] or 0) for p in productos), 2)
+                    for i in range(n)]
+    flujo_invertido = [0.0] * n
+    for i in range(1, n):
+        dif = (serie_ap_inv[i] or 0) - (serie_ap_inv[i - 1] or 0)
+        if abs(dif) >= 0.005:
+            flujo_invertido[i] = dif
+    comparacion_invertida = _compara(serie_inv, flujo_invertido, serie_ap_inv)
 
     # ---- datos para el ticker en vivo ----
     # Una cripto (o un ETP que la replica, con "vivo": id de CoinGecko) se mueve
@@ -2051,6 +2073,7 @@ def construir(cfg, carpeta, descargar=True):
         "resumenMensual": resumen_mensual,
         "comparador": comparador,
         "comparacion": comparacion,
+        "comparacionInvertida": comparacion_invertida,
         "indiceCartera": [r2(v) for v in idx_cartera],
         "vivo": vivo,
         "avisos": AVISOS,

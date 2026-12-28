@@ -15,6 +15,45 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V2.05 — 28 de diciembre de 2026
+
+**Comparación «¿Y si lo hubieras metido todo en un indexado?»: Total | Invertido.**
+
+- **Toggle en la tarjeta** (fila «Comparar con: [Total] [Invertido]» debajo de la cabecera,
+  `#segComparaAlcance`), recordado en localStorage **`patrimonio.compAlcance`**; por defecto
+  **Total** (el comportamiento de siempre).
+- **Motor**: el bloque de comparación sale a `_compara(serie, flujos, aportado)` y se construyen
+  **dos**: `D.comparacion` (como antes, `serie_total` con la caja) y **`D.comparacionInvertida`**
+  (con `serie_inv` y los flujos de la parte invertida: solo `productos`, sin cuentas de efectivo
+  ni deudas; mismas referencias y `piezas`).
+- **JS**: `comparacionFiltrada()` usa la variante según el toggle; con filtros (propietario/moneda)
+  y «Invertido» toma solo `crudos(D.productos)` (sin `otrosActivos` ni `pasivos`); `apConv`
+  (la línea «Tu dinero puesto» y «Has puesto de tu bolsillo») también solo productos; la siembra
+  por rango (p. ej. 1A) usa el capital de la parte invertida del día anterior al inicio.
+  Leyenda «Tu parte invertida», textos y `#compNota` adaptados:
+  - Total → «se compara con todo tu patrimonio (productos, cuentas de efectivo y lo que valoras a mano)…»
+  - Invertido → «solo la parte invertida (productos; sin cuentas de efectivo ni deudas), el mismo
+    perímetro que el TWR».
+  - En los dos: «El TWR de arriba es siempre de la parte invertida. Si comparas en «Total», el
+    hueco incluye el efecto de la caja.»
+- **No cambia nada más**: TWR anual, «El mes», «Periodo», hero/KPIs de Patrimonio y «Componentes
+  de la cartera» (la caja sigue).
+- Test nuevo: `test_comparacion_invertida_usa_solo_la_parte_invertida`.
+
+### Verificación (datos de hoy, 28-dic)
+
+- **Total**: Todo −12.971 € vs MSCI World (S&P 500 −12.7xx) · 1A S&P 500 −11.390,11 €.
+- **Invertido**: Todo MSCI World −5.513,38 € · 1A S&P 500 −6.369,94 €; «Tú tienes hoy» 46.463,97 €
+  (TIR 8,7 %) y «Has puesto de tu bolsillo» 40.712,41 € (solo productos).
+- Siembra 1A Invertido: capital inicial = 34.393,19 € (valor de la parte invertida el 27-dic-2025),
+  no 65.494,95 € del Total.
+- Filtro David + Invertido: 41.530,64 € = solo sus productos ✓ (Total 68.982,90 €).
+- TWR (El mes, Periodo, anual 2026 +5,7 %) y hero (73.917,57 €) idénticos con ambos toggles.
+- Recargar conserva el toggle (`patrimonio.compAlcance` = `inv`). Móvil 390: `scrollWidth` 390.
+- 0 errores de consola · 347 tests.
+
+---
+
 ## V2.04 — 28 de diciembre de 2026
 
 **«Mes actual» (Patrimonio) ya coincide con «El mes» y «Periodo».**

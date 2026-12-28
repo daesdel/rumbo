@@ -978,3 +978,52 @@ def test_producto_sin_compras_va_a_sin_posicion_y_no_cambia_el_panel(tmp_path):
     assert m["desde"] is None
     # Y el aviso de «lo dejo fuera» ya no sale: ahora está en Productos
     assert not any("no tiene compras anotadas" in x for x in datos["avisos"])
+
+
+def test_comparacion_invertida_usa_solo_la_parte_invertida(tmp_path):
+    """«Comparar con: Invertido»: la comparación con el índice se hace solo con los
+    productos (sin cuentas de efectivo ni deudas). tuValor = suma de productos, el
+    aportado = el de los productos, y las referencias reciben solo esos flujos."""
+    (tmp_path / "cache").mkdir()
+    (tmp_path / "cache" / "AAA.json").write_text(
+        json.dumps({"2025-01-02": 100.0, "2025-06-01": 110.0}), encoding="utf-8")
+    for sim in ("IWDA.AS", "SXR8.DE", "XEON.DE", "EUNA.DE"):
+        (tmp_path / "cache" / f"{sim}.json").write_text(
+            json.dumps({"2025-01-01": 100.0, "2025-06-01": 110.0}), encoding="utf-8")
+    cfg = {
+        "titular": "Prueba",
+        "cuentas": [{"id": "c1", "nombre": "Caja", "moneda": "EUR"}],
+        "productos": [
+            {"id": "acc", "nombre": "Accion", "corto": "Accion", "tipo": "accion",
+             "fuente": "yahoo", "codigo": "AAA", "moneda": "EUR", "slot": 1},
+            {"id": "cta", "nombre": "Caja", "corto": "Caja", "tipo": "efectivo",
+             "fuente": "manual", "cuenta": "c1", "slot": 2},
+        ],
+        "movimientos": [
+            {"id": "m1", "fecha": "2025-02-01", "producto": "acc", "tipo": "compra",
+             "unidades": 10, "importe": 1000.0},
+            {"id": "m1b", "fecha": "2025-03-01", "producto": "acc", "tipo": "compra",
+             "unidades": 5, "importe": 500.0},
+            {"id": "m2", "fecha": "2025-02-15", "tipo": "deposito", "importe": 500.0,
+             "cuenta": "c1"},
+        ],
+        "valoraciones": [{"id": "v1", "producto": "cta", "fecha": "2025-06-01", "valor": 500.0}],
+    }
+    datos = motor.construir(cfg, str(tmp_path), descargar=False)
+
+    ci = datos["comparacionInvertida"]
+    c = datos["comparacion"]
+    assert ci is not None and c is not None
+    # La total sigue siendo todo el patrimonio y la invertida, solo los productos
+    assert c["tuValor"] == pytest.approx(datos["total"]["patrimonio"])
+    assert ci["tuValor"] == pytest.approx(sum(p["valor"] for p in datos["productos"]))
+    assert ci["tuValor"] < c["tuValor"]              # la caja (500) no entra
+    ap = [x for x in ci["aportado"] if x is not None]
+    assert ap[-1] == pytest.approx(sum(p["aportado"] or 0 for p in datos["productos"]))
+    # Las referencias se simulan con los flujos de la parte invertida (sin la caja)
+    for r_inv, r_tot in zip(ci["referencias"], c["referencias"]):
+        assert r_inv["id"] == r_tot["id"]
+        assert r_inv["valor"] < r_tot["valor"]
+    # Mismos precios por pieza (el motor los manda para rehacer la comparación con filtros)
+    assert [len(z["precios"]) for z in ci["referencias"][0]["piezas"]] == \
+           [len(z["precios"]) for z in c["referencias"][0]["piezas"]]

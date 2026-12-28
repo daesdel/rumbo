@@ -708,6 +708,7 @@ body.video .tarjeta{padding:22px 24px}
   .topFila .btn{padding:6px 9px;font-size:12px;white-space:nowrap}
   .topFila .meta{display:none}
 }
+.filaCompara{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px}
 .compTitular{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:4px 0 18px}
 .compCaja{background:var(--sup2);border:1px solid var(--borde);border-radius:13px;padding:14px 16px}
 .compCaja span{display:block;font-size:12px;color:var(--tinta3)}
@@ -1058,6 +1059,10 @@ html.solo-lectura #btnMovCsv { display:none !important; }
       <div class="sep"></div>
       <div class="segm" id="compRef"></div>
     </header>
+    <div class="filaCompara">
+      <span class="subt">Comparar con:</span>
+      <div class="segm" id="segComparaAlcance"></div>
+    </div>
     <div class="compTitular" id="compTitular"></div>
     <div class="envGraf" id="grafComparacion"></div>
     <p class="subt" id="compNota" style="margin:10px 0 0"></p>

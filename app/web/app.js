@@ -78,6 +78,9 @@
     ordenTabla: { col: "fecha", desc: true },
     btcVivo: null,
     compRef: recuerda.lee("patrimonio.compRef") || "mundo",
+    // «Comparar con»: todo el patrimonio («total», con la caja) o solo la parte
+    // invertida («inv», los mismos productos que el índice TWR). Se recuerda.
+    compAlcance: recuerda.lee("patrimonio.compAlcance") === "inv" ? "inv" : "total",
     ocultos: new Set(),
     // Filtros globales del panel: [Total · David · Gina · Compartido] × [Global · EUR · USD]
     prop: recuerda.lee("patrimonio.prop") || "total",
@@ -409,15 +412,18 @@
   /* ---------------------------------------------- ¿y si lo hubieras metido en un indexado? */
   /** El comparador del motor, recalculado con los filtros puestos. */
   function comparacionFiltrada() {
-    const base = D.comparacion;
+    const inv = estado.compAlcance === "inv";
+    const base = inv ? D.comparacionInvertida : D.comparacion;
     if (!base || !base.referencias || !base.referencias.length) return base;
     if (!filtrando()) return base;
     const n = D.fechas.length;
-    // Igual que el motor: TODO lo visible (productos, cuentas y valores a mano)
-    // y las entradas y salidas de dinero (los cambios de la curva de aportado).
-    const conAp = crudos(D.productos).concat(crudos(D.otrosActivos || []));
+    // Igual que el motor: lo visible y las entradas y salidas de dinero (los cambios
+    // de la curva de aportado). Con «Invertido», solo los productos: ni cuentas de
+    // efectivo (D.otrosActivos) ni deudas (D.pasivos).
+    const conAp = inv ? crudos(D.productos)
+                      : crudos(D.productos).concat(crudos(D.otrosActivos || []));
     const tuya = new Array(n).fill(0), ap = new Array(n).fill(0);
-    conAp.concat(crudos(D.pasivos || [])).forEach(p => {
+    (inv ? conAp : conAp.concat(crudos(D.pasivos || []))).forEach(p => {
       const s = p.serie || [];
       for (let i = 0; i < n; i++) if (s[i] != null) tuya[i] += s[i];
     });
@@ -483,6 +489,16 @@
 
   function pintaComparacion() {
     const sec = $("#seccionComparar");
+    const inv = estado.compAlcance === "inv";
+    // «Comparar con: Total | Invertido»: solo afecta a esta comparación (su serie,
+    // sus flujos y su siembra). El TWR, El mes y Periodo no lo miran.
+    pintaSegm($("#segComparaAlcance"),
+      [{ id: "total", et: "Total" }, { id: "inv", et: "Invertido" }],
+      estado.compAlcance, id => {
+        estado.compAlcance = id;
+        recuerda.guarda("patrimonio.compAlcance", id);
+        pintaComparacion();
+      });
     const C = comparacionFiltrada();
     if (!sec) return;
     if (!C || !C.referencias.length) {
@@ -517,7 +533,8 @@
     // iría con el cambio de su día y las cifras no cuadrarían entre pestañas.
     const nAp = D.fechas.length;
     const curvaAp = new Array(nAp).fill(null);
-    crudos(D.productos).concat(crudos(D.otrosActivos || [])).forEach(p => {
+    (inv ? crudos(D.productos)
+         : crudos(D.productos).concat(crudos(D.otrosActivos || []))).forEach(p => {
       const s = p.serieAportado;
       // Sin coste registrado (una posición vendida del todo) se queda fuera, igual
       // que en la pestaña Patrimonio: así el aportado cuadra entre las dos.
@@ -595,18 +612,18 @@
     const etqPeriodo = esTodo ? "en todo el periodo" : "en el periodo elegido";
     $("#compTitular").innerHTML =
       caja("Tú tienes hoy", G.fmtEur(tuV),
-           esTodo ? `TIR ${G.fmtPctSigno(tirDe(C.tuTir, C.tuValor), 1)} · valor actual de tu cartera`
-                  : "valor actual de tu cartera (no depende del periodo)") +
+           esTodo ? `TIR ${G.fmtPctSigno(tirDe(C.tuTir, C.tuValor), 1)} · ${inv ? "valor actual de tu parte invertida" : "valor actual de tu cartera"}`
+                  : `${inv ? "valor actual de tu parte invertida" : "valor actual de tu cartera"} (no depende del periodo)`) +
       caja(`Con el ${nom} tendrías`, (!esTodo && !seriePeriodo) ? "—" : G.fmtEur(refV),
            esTodo ? `TIR ${G.fmtPctSigno(tirDe(r.tir, r.valor), 1)} · ${etqPeriodo}`
-                  : `${etqPeriodo}: con todo tu dinero en el ${nom}`) +
+                  : `${etqPeriodo}: ${inv ? "con todo lo invertido" : "con todo tu dinero"} en el ${nom}`) +
       caja("Has puesto de tu bolsillo", G.fmtEur(apHoy), `compras menos ventas · ${etqPeriodo}`) +
       caja("Veredicto", veredicto, "", "veredicto");
     const i0c = i0p;
     G.multiLinea($("#grafComparacion"), {
       fechas: D.fechas.slice(i0c), alto: 300,
       series: [
-        { nombre: "Tu cartera", valores: convSerie(C.tuya).slice(i0c), color: G.css("--s1"), destacado: true },
+        { nombre: inv ? "Tu parte invertida" : "Tu cartera", valores: convSerie(C.tuya).slice(i0c), color: G.css("--s1"), destacado: true },
         { nombre: "Con el " + r.nombre, valores: convSerie(esTodo ? r.serie : (seriePeriodo || r.serie)).slice(i0c), color: G.css("--s2") },
         { nombre: "Tu dinero puesto", valores: apConv.slice(i0c), color: G.css("--tinta3") },
       ],
@@ -615,10 +632,13 @@
       desdeCero: estado.rangoCompara === "todo",
     });
     const ley = (c, t) => `<span class="leyItem"><i style="background:${G.css(c)}"></i>${esc(t)}</span>`;
-    $("#compNota").innerHTML = `<span class="leyComp">${ley("--s1", "Tu cartera")}${ley("--s2", "Con el " + r.nombre)}${ley("--tinta3", "Tu dinero puesto")}</span>
-      ${esc(r.detalle)} Se compara con <b>todo tu patrimonio</b> (productos, cuentas de efectivo y lo que
-      valoras a mano), con las entradas y salidas de dinero que has anotado, desde el ${G.fmtFecha(C.desde)}:
-      las cifras cuadran con las de la pestaña Patrimonio. Sin impuestos ni comisiones de compra.
+    $("#compNota").innerHTML = `<span class="leyComp">${ley("--s1", inv ? "Tu parte invertida" : "Tu cartera")}${ley("--s2", "Con el " + r.nombre)}${ley("--tinta3", "Tu dinero puesto")}</span>
+      ${esc(r.detalle)} ${inv
+        ? "Se compara con <b>solo la parte invertida</b> (productos; sin cuentas de efectivo ni deudas)"
+        : "Se compara con <b>todo tu patrimonio</b> (productos, cuentas de efectivo y lo que valoras a mano)"},
+      con las entradas y salidas de dinero que has anotado, desde el ${G.fmtFecha(C.desde)}:
+      ${inv ? "el mismo perimetro que el TWR" : "las cifras cuadran con las de la pestaña Patrimonio"}. Sin impuestos ni comisiones de compra.
+      <br><b>El TWR de arriba es siempre de la parte invertida. Si comparas en «Total», el hueco incluye el efecto de la caja.</b>
       ${filtrando() ? "<br><b>Con los filtros de arriba aplicados</b>: solo entran los componentes que estás viendo." : ""}
       ${(() => {
         const rangoSel = RANGOS.find(x => x.id === estado.rangoCompara);
