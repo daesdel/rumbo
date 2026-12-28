@@ -2127,27 +2127,35 @@
     if (n < 2) return null;
     const ultima = D.fechas[n - 1];
     if (r.id === "sesion") return n - 2;
-    const i = r.id === "mes" ? idxHasta(ultima.slice(0, 8) + "01")
+    // El mes arranca en el CIERRE del último día del mes anterior (30-nov para
+    // diciembre), no en el del día 1: así coincide con «El mes» y con «Periodo»
+    // (el motor usa ant = primer día del mes - 1 en resumen_mensual).
+    const i = r.id === "mes" ? idxHasta(ultima.slice(0, 8) + "01") - 1
                              : idxHasta(restaDias(ultima, r.dias));
     if (i < 0 || i > n - 1) return null;
     return i;                       // i === n-1 -> mismo día: variación 0, no «sin datos»
   }
 
-  /** {sinDatos} o {i0, dif, pct, desde, hasta} para una ventana. */
-  function datosVar(r, m) {
+  /** {sinDatos} o {i0, dif, pct, desde, hasta} para una ventana.
+      `dif` es el cambio del patrimonio (incluye lo aportado). `pct` es la RENTABILIDAD
+      de la cartera (TWR, índice encadenado, sin las aportaciones) entre esos dos días:
+      la misma cifra que muestran «El mes» y «Periodo» para la misma ventana. `ic` es ese
+      índice (idxCartera()); se pasa ya calculado para no rehacerlo en cada recuadro. */
+  function datosVar(r, m, ic) {
     const n = D.fechas.length;
     const i0 = inicioVentana(r);
     if (i0 === null || !m || !m.serie) return { sinDatos: true };
     const fin = m.serie[n - 1], ini = m.serie[i0];
     if (fin == null || ini == null) return { sinDatos: true };
     const dif = fin - ini;
-    return { sinDatos: false, i0, dif, pct: ini > 0 ? dif / ini : null,
+    const pct = (ic && ic[i0] != null && ic[n - 1] != null) ? ic[n - 1] / ic[i0] - 1 : null;
+    return { sinDatos: false, i0, dif, pct,
              desde: D.fechas[i0], hasta: D.fechas[n - 1] };
   }
 
   /** Un recuadro. El color lo pone la clase (`sube`/`baja`), no el texto. */
-  function cajaVar(r, m) {
-    const d = datosVar(r, m);
+  function cajaVar(r, m, ic) {
+    const d = datosVar(r, m, ic);
     const clases = ["varBox"];
     if (estado.varRango === r.id) clases.push("activo");
     if (!d.sinDatos) {
@@ -2189,7 +2197,8 @@
     if (m) mVar = m;
     const cont = $("#varBoxes");
     if (!cont || !mVar || !D.fechas || !D.fechas.length) return;
-    cont.innerHTML = VAR_RANGOS.map(r => cajaVar(r, mVar)).join("");
+    const ic = idxCartera();
+    cont.innerHTML = VAR_RANGOS.map(r => cajaVar(r, mVar, ic)).join("");
     cont.querySelectorAll("[data-var]").forEach(b => {
       b.onclick = () => { estado.varRango = b.dataset.var; pintaVariaciones(); };
     });

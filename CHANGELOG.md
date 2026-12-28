@@ -15,6 +15,31 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V2.04 — 28 de diciembre de 2026
+
+**«Mes actual» (Patrimonio) ya coincide con «El mes» y «Periodo».**
+
+- **El arranque del mes** estaba en el cierre del **día 1** (`inicioVentana`: `idxHasta(…-01)`),
+  cuando «El mes» (motor, `resumen_mensual`: `ant = primer día − 1`) y «Periodo» arrancan en el
+  cierre del **último día del mes anterior**. Se perdía el movimiento del día 1: el 28-dic el
+  recuadro daba +519,55 € y «El mes» +759,18 € (la diferencia, +239,63 €, era el 1-dic).
+  Ahora `inicioVentana("mes")` usa `idxHasta(día 1) − 1` (si no hay día anterior, «sin datos»).
+- **El % de los 4 recuadros** (Última sesión · 7 días · 30 días · Mes actual) es ahora la
+  **rentabilidad de la cartera (TWR)**: `idxCartera()[fin] / idxCartera()[inicio] − 1`, la misma
+  cifra que «El mes» y «Periodo» (antes era el % simple `dif / valor inicial`, que incluye las
+  aportaciones: 1,04 % en vez de 0,83 %). Con filtros usa el índice filtrado de `idxCartera()`.
+  El `€` sigue siendo el cambio del patrimonio (incluye lo aportado), como en «El mes».
+- Comprobado con los datos de producción del 28-dic: recuadros −19,84 € / −0,04 % · +498,32 € /
+  +1,09 % · +1.073,60 € / +1,56 % · **+759,18 € / +0,83 %** = «El mes» = «Periodo» 1→28.
+
+### Verificación
+
+- **346 tests** · `node --check` OK · **0 errores de consola** · móvil 390: `scrollWidth` 390.
+- «Mes actual» del 30-nov al 28-dic, +759,18 € y +0,83 %; «El mes» y «Periodo» 1→28, idénticos
+  (de 73.176,41 € a 73.935,59 €). Con filtro David: +702,84 € / +0,80 % (TWR filtrado).
+
+---
+
 ## V2.03 — 26 de diciembre de 2026
 
 **Productos sin posición (tanda 3 de 3).**
