@@ -492,7 +492,7 @@ FUENTES = {"morningstar": "Morningstar", "yahoo": "Yahoo Finance",
 ORDEN_TIPO = {"apertura": 0, "deposito": 1, "compra": 2, "comision": 3, "interes": 4,
               "impuesto": 5, "dividendo": 6, "venta": 7, "retirada": 8,
               "transferencia": 9, "traspaso": 10, "cambio_divisa": 11, "saldo": 12,
-              "entrega": 13, "reclasifica": 14}
+              "entrega": 13, "reclasifica": 14, "split": 15}
 
 # Carteras de referencia para «¿y si lo hubieras metido en un indexado?». Son ETF
 # reales que cotizan en euros; las piezas son (ticker de Yahoo, peso).
@@ -803,6 +803,43 @@ def cache_al_dia(ruta, serie):
     if hoy_.weekday() >= 5:                     # sábado o domingo: no habrá sesión nueva
         return ult >= (hoy_ - dt.timedelta(days=hoy_.weekday() - 4)).isoformat()
     return ult >= hoy_.isoformat() and (dt.datetime.now() - escrito) <= dt.timedelta(hours=1)
+
+
+def cache_de_producto(p, carpeta=None):
+    """Ficheros de cache de precios que usa un producto (los mismos nombres que
+    descarga_series). No incluye las series de cambio de divisa: ésas no las toca
+    un split."""
+    carpeta = CACHE if carpeta is None else carpeta
+    p = p or {}
+    f, cod = p.get("fuente"), p.get("codigo")
+    nombres = []
+    if cod and f == "yahoo":
+        nombres.append(re.sub(r"[^A-Za-z0-9._-]", "_", cod))
+    elif cod and f == "morningstar":
+        nombres.append("MS_" + re.sub(r"[^A-Za-z0-9]", "_", cod))
+        if cod.startswith("0P"):
+            nombres.append(re.sub(r"[^A-Za-z0-9._-]", "_", cod + ".F"))
+    elif cod and f == "coingecko":
+        nombres.append("CG_" + re.sub(r"[^A-Za-z0-9._-]", "_", cod))
+    if p.get("respaldo"):
+        nombres.append(re.sub(r"[^A-Za-z0-9._-]", "_", p["respaldo"]))
+    if p.get("vivo"):
+        nombres.append("CG_" + re.sub(r"[^A-Za-z0-9._-]", "_", p["vivo"]))
+    return [os.path.join(carpeta, n + ".json") for n in dict.fromkeys(nombres)]
+
+
+def olvida_cache_producto(p, carpeta=None):
+    """Borra la cache de precios de un producto para que el próximo recálculo la
+    vuelva a descargar. Hace falta tras un split: Yahoo reescribe todo el histórico
+    con los precios ya ajustados, pero una cache diaria no se refrescaría."""
+    quitadas = []
+    for ruta in cache_de_producto(p, carpeta):
+        try:
+            os.remove(ruta)
+            quitadas.append(ruta)
+        except FileNotFoundError:
+            pass
+    return quitadas
 
 
 def descarga_series(productos_cfg, series=None, avance=0, total=None, contar=True):

@@ -142,6 +142,9 @@
         pinta();
         if (typeof siguiente === "function") siguiente();
       } catch (x) {
+        // Una confirmación cancelada por el usuario no es un error: la ventana
+        // se queda abierta y no se pinta nada en rojo.
+        if (x && x.cancelado) return;
         err.textContent = x.message;
         err.hidden = false;
       } finally { btn.disabled = false; }
@@ -870,16 +873,18 @@
         <td class="${bruto == null ? "subt" : ""}">${bruto == null ? "—" : eur(bruto)}</td>
         <td class="subt">${m.impuestos ? eur(m.impuestos) : "—"}</td>
         <td class="subt">${m.comision ? eur(m.comision) : "—"}</td>
-        <td class="${m.tipo === "compra" || m.tipo === "comision" ? "" : "pos"}">${eur(m.importe)}</td>
+        <td class="${m.tipo === "compra" || m.tipo === "comision" ? "" : "pos"}">${m.tipo === "split" ? "—" : eur(m.importe)}</td>
         <td class="subt">${original}</td>
         <td>${precio ? num(precio) + " €" : "—"}</td>
         <td class="nota" title="${esc(m.nota)}">${esc(m.nota || "")}</td>
         ${cU ? `<td class="${saldoTras[m.id] == null ? "subt" : saldoTras[m.id] < 0 ? "neg" : ""}"
           title="Saldo de ${esc(cU.nombre)} después de este movimiento">${saldoTras[m.id] == null
             ? "—" : num(saldoTras[m.id], 2) + " " + esc(monU)}</td>` : ""}
-        <td class="acc"><button data-acc="editarMov" data-id="${esc(m.id)}" title="Cambiar este movimiento">Editar</button>
+        <td class="acc">${m.tipo === "split"
+          ? `<button data-acc="borrarMov" data-id="${esc(m.id)}" title="Borrar el split y deshacer el ajuste de unidades">Borrar split</button>`
+          : `<button data-acc="editarMov" data-id="${esc(m.id)}" title="Cambiar este movimiento">Editar</button>
           <button data-acc="replicarMov" data-id="${esc(m.id)}" title="Anotar otro igual, sin tocar este">Replicar</button>
-          <button data-acc="borrarMov" data-id="${esc(m.id)}" title="Borrar este movimiento">Borrar</button></td></tr>`;
+          <button data-acc="borrarMov" data-id="${esc(m.id)}" title="Borrar este movimiento">Borrar</button>`}</td></tr>`;
     }).join("");
     return `<section class="tarjeta"><header><h2>Movimientos</h2>
         <span class="subt">Compras, ventas, dividendos y comisiones</span><span class="sp"></span>
@@ -930,6 +935,10 @@
     comision: "Comisiones sueltas, como la de custodia. Las de compra y venta ya van dentro de su importe.",
     cambio_divisa: "Dinero que sale de una cuenta en una moneda y entra en otra en la suya: "
       + "lo que sale por el tipo de cambio que pongas.",
+    split: "Un split no mueve dinero: cambia el número de unidades y su precio. Solo se ajustan "
+      + "los movimientos con fecha anterior al split; los del mismo día o posteriores ya están "
+      + "a precio post-split y se quedan como están. Si más tarde añades una compra con fecha "
+      + "anterior, no se ajusta sola: el aviso te dice cómo (borra el split y vuelve a registrarlo).",
 };
   // Movimientos de una cuenta: pueden llevar contrapartida (la otra cuenta).
   const MOV_CONTRAPARTIDA = ["deposito", "retirada", "transferencia", "traspaso", "saldo",
@@ -1325,11 +1334,12 @@
         ${campo("Cuenta", `<select name="cuenta"><option value="">— sin cuenta —</option>${opCuentas()}</select>`, "de qué cuenta sale o entra", "ancho cuentaCampo")}
         ${campo("Cuenta contrapartida", `<select name="contrapartida"><option value="">— ninguna —</option>${opCuentas()}</select>`, "la otra cuenta, si la hay", "ancho siContra")}
         ${campo("Propietario", `<select name="propietario">${props.map(p =>
-          `<option value="${esc(p.id)}">${esc(p.nombre)}</option>`).join("")}</select>`, "de quién es")}
+          `<option value="${esc(p.id)}">${esc(p.nombre)}</option>`).join("")}</select>`, "de quién es", "siProp")}
         ${campo("Fecha", `<input type="date" name="fecha" max="${hoy()}">`)}
+        ${campo("Factor del split", '<input name="factor" inputmode="decimal" placeholder="0,05">', "1×20 → 0,05 · 2×1 → 2", "siFactor")}
         ${campo("Unidades", '<input name="unidades" inputmode="decimal" placeholder="0">', "participaciones, acciones…", "siUnid")}
-        ${campo("Moneda", `<select name="moneda">${monedas.map(k => `<option value="${k}">${k}</option>`).join("")}</select>`, "del importe")}
-        ${campo("Importe total (bruto)", '<div class="conSufijo"><input name="importe" inputmode="decimal" placeholder="0,00"><span>€</span></div>', "antes de impuestos y comisiones, en la moneda elegida")}
+        ${campo("Moneda", `<select name="moneda">${monedas.map(k => `<option value="${k}">${k}</option>`).join("")}</select>`, "del importe", "siMoneda")}
+        ${campo("Importe total (bruto)", '<div class="conSufijo"><input name="importe" inputmode="decimal" placeholder="0,00"><span>€</span></div>', "antes de impuestos y comisiones, en la moneda elegida", "siImporte")}
         ${campo("Impuesto", '<div class="conSufijo"><input name="impuestos" inputmode="decimal" placeholder="0,00"><span>€</span></div>', "aparte del bruto: se descuenta (o se suma, en una compra)", "siImp")}
         ${campo("Coste salido de", `<select name="productoOrigen"><option value="">— Ninguno: es coste nuevo —</option>${cotizables.map(p =>
           `<option value="${esc(p.id)}">${esc(nombre(p))}</option>`).join("")}</select>`,
@@ -1347,6 +1357,7 @@
         </div>
         ${campo("Nota", '<input name="nota" maxlength="200" placeholder="Por ejemplo: aportación mensual">', "opcional", "ancho")}
       </div>
+      <p id="mSplitPrev" class="subt" style="margin:0 0 10px" hidden></p>
       <label class="interruptor siVincula" hidden><input type="checkbox" name="vincular"><span class="pista"></span>
         <span><b>Vincular «<span id="mVincNombre"></span>» a esta cuenta</b>
           <small>Sus próximas compras, ventas y dividendos usarán esta cuenta automáticamente.</small></span></label>
@@ -1355,6 +1366,33 @@
     async f => {
       const d = campos(f);
       if (!nuevo) d.id = m.id;
+      // Un split no mueve dinero ni cambia de dueño: solo fecha, producto y factor.
+      // Se pide confirmación con la vista previa antes de tocar nada.
+      if (d.tipo === "split") {
+        const prev = textoPreviewSplit();
+        if (!prev.ok) throw new Error(prev.texto);
+        const p = prod(d.producto);
+        const factorN = Number(aNumero(d.factor));
+        const comoFactor = factorN < 1 ? `1 × ${num(1 / factorN, 4)}` : `${num(factorN, 4)} × 1`;
+        if (!confirm(`¿Registrar el split de «${nombre(p)}» el ${fecha(d.fecha)} `
+            + `(factor ${num(factorN, 6)} = ${comoFactor})?\n\n${prev.texto}\n\n`
+            + "Se borrará la cache de precios del producto para volver a descargar su "
+            + "histórico, que ya viene ajustado por el split.")) {
+          const cancelado = new Error("Registro cancelado.");
+          cancelado.cancelado = true;
+          throw cancelado;
+        }
+        d.cuenta = ""; d.contrapartida = ""; d.unidades = ""; d.importe = ""; d.moneda = "";
+        d.impuestos = ""; d.comision = ""; d.paisRetencion = ""; d.productoOrigen = "";
+        d.vincular = ""; delete d.propietario;
+        d.factor = factorN;
+        await guarda("movimientos", d);
+        if (trasGuardar) return trasGuardar;
+        E.vista = (opcs && opcs.vista) || E.vista || "movimientos";
+        recuerda.guarda("patrimonio.editor", E.vista);
+        return null;
+      }
+      delete d.factor;   // el campo Factor está oculto: no debe viajar en otros tipos
       if (d.tipo === "transferencia" && d.tcCambio) {
         const cO = cuentaDe(d.cuenta) || {}, cD = cuentaDe(d.contrapartida) || {};
         if ((cO.moneda||"EUR").toUpperCase() !== (cD.moneda||"EUR").toUpperCase()) {
@@ -1408,6 +1446,7 @@
       fecha: copia ? hoy() : m.fecha,
       impuestos: m.impuestos != null ? decimal(m.impuestos) : "",
       paisRetencion: ((E.cfg.fiscal || {}).retencionPais || {})[m.id] || m.paisRetencion || "",
+      factor: m.factor != null ? decimal(m.factor) : undefined,
       unidades: decimal(m.unidades || ""),
       importe: decimal(brutoMostrado(m, tcMov)),
       comision: decimal(m.comision != null && m.comision !== ""
@@ -1456,9 +1495,58 @@
     };
     const sufDe = m => ({ EUR: "€", USD: "$", GBP: "£" })[m] || m;
 
+    /** Vista previa de un split: unidades antes → después, precio medio y aportado.
+        Las unidades salen de E.cfg.movimientos (siempre al día). El precio medio y lo
+        aportado salen de los datos calculados, y solo si sus participaciones cuadran
+        con esas unidades (si no, esos datos estarían viejos y no se enseñan). */
+    const textoPreviewSplit = () => {
+      const p = prod(f.elements.producto.value);
+      if (!p) return { ok: false, texto: "Elige el producto del split." };
+      if (p.fuente === "manual" || soloSaldo(p) || !p.codigo)
+        return { ok: false, texto: `«${nombre(p)}» se valora a mano (por saldo, no por unidades × precio): no admite split.` };
+      const facTxt = f.elements.factor.value.trim();
+      const factor = aNumero(facTxt);
+      if (facTxt === "" || factor === "" || !(Number(factor) > 0) || Number(factor) === 1)
+        return { ok: false, texto: "Escribe el factor del split: unidades nuevas ÷ viejas (1 por 20 → 0,05; 2 por 1 → 2)." };
+      const fch = f.elements.fecha.value;
+      if (!fch) return { ok: false, texto: "Elige la fecha del split." };
+      const factorN = Number(factor);
+      const conUnid = x => ["compra", "venta", "entrega"].includes(x.tipo) && Number(x.unidades) > 0;
+      const signo = x => x.tipo === "venta" ? -1 : 1;
+      const movs = E.cfg.movimientos.filter(x => x.producto === p.id);
+      const previos = movs.filter(x => x.fecha < fch && conUnid(x));
+      const antes = movs.reduce((s, x) => s + (["compra", "venta", "entrega"].includes(x.tipo)
+        ? signo(x) * Number(x.unidades || 0) : 0), 0);
+      const despues = previos.reduce((s, x) => s + signo(x) * Number(x.unidades) * (factorN - 1), antes);
+      const partes = [];
+      if (previos.length) {
+        partes.push(`Se ajustarán ${previos.length} ${previos.length === 1 ? "movimiento anterior" : "movimientos anteriores"}: `
+          + `${num(antes, 6)} → ${num(despues, 6)} unidades`);
+      } else {
+        partes.push("No hay movimientos anteriores a esa fecha que ajustar: el split se anotará "
+          + "como marcador, sin cambiar unidades");
+      }
+      const c = D && (D.productos || []).find(x => x.id === p.id);
+      if (c && c.precioMedio != null && c.aportado != null
+          && Math.abs(Number(c.participaciones || 0) - antes) < 0.01) {
+        const pm = Math.abs(despues) > 1e-12 ? c.aportado / despues : null;
+        partes.push(`precio medio ${num(c.precioMedio, 4)} → ${pm == null ? "—" : num(pm, 4)} €`);
+        partes.push(`importe aportado ${eur(c.aportado)} (no cambia)`);
+      }
+      let texto = partes.join(" · ") + ".";
+      let ok = true;
+      if (movs.some(x => x.tipo === "split" && x.fecha === fch)) {
+        texto += " Ojo: ya hay un split de este producto anotado ese día; el servidor lo rechazará.";
+        ok = false;
+      }
+      if (fch > hoy()) { texto += " La fecha es futura."; ok = false; }
+      return { ok, texto };
+    };
+
     const ajusta = () => {
       const t = f.elements.tipo.value;
       const p = prod(f.elements.producto.value);
+      const esSplit = t === "split";
       // Moneda del importe: la de la cuenta o del producto, mientras no se cambie a mano.
       const selMon = f.elements.moneda;
       if (selMon && !monToque) {
@@ -1470,6 +1558,12 @@
       f.querySelectorAll(".conSufijo span").forEach(s => { s.textContent = suf; });
       const conUnid = t === "compra" || t === "venta" || t === "entrega";
       f.querySelector(".siUnid").hidden = !conUnid;
+      // Un split solo pide producto, fecha y factor: ni unidades, ni dinero, ni dueño,
+      // ni cuenta, ni vínculo. El factor sí es solo suyo.
+      f.querySelector(".siMoneda").hidden = esSplit;
+      f.querySelector(".siImporte").hidden = esSplit;
+      f.querySelector(".siFactor").hidden = !esSplit;
+      f.querySelector(".siProp").hidden = esSplit;
       // Impuestos y comisión en lo que los puede traer: compras, ventas,
       // dividendos e intereses (en un dividendo o un interés, si los hay).
       const esRenta = t === "dividendo" || t === "interes";
@@ -1499,7 +1593,7 @@
       }
       if (esCambio) pintaCambio();
       // Una entrega entrante (escisión) no mueve dinero de ninguna cuenta.
-      f.querySelector(".cuentaCampo").hidden = t === "entrega";
+      f.querySelector(".cuentaCampo").hidden = t === "entrega" || esSplit;
       f.querySelector(".siEntrega").hidden = t !== "entrega";
       // Qué significa «cuenta» según el tipo: de dónde sale el dinero, quién la recibe…
       f.elements.cuenta.options[0].textContent = ETQ_CUENTA[t] || "— Sin cuenta —";
@@ -1510,7 +1604,7 @@
       // enseña igual: el usuario tiene que verla, y guardar nunca la puede perder.
       // En una entrega no se enseña: no mueve dinero (y no se manda al guardar).
       const hayCp = MOV_CONTRAPARTIDA.includes(t)
-        || (t !== "entrega" && !!f.elements.contrapartida.value);
+        || (t !== "entrega" && t !== "split" && !!f.elements.contrapartida.value);
       f.querySelector(".siContra").hidden = !hayCp;
       // Vincular producto ↔ cuenta al anotar una compra, venta o dividendo.
       const cid = f.elements.cuenta.value;
@@ -1565,6 +1659,11 @@
       $("#mPrecio").textContent = t === "entrega" && u > 0
         ? `${num(bruto / u)} ${suf} / unidad asignado`
         : conUnid && u > 0 && bruto > 0 ? `${num((neto - com) / u)} ${suf} / unidad` : "";
+      const cajaSplit = f.querySelector("#mSplitPrev");
+      if (cajaSplit) {
+        cajaSplit.hidden = !esSplit;
+        if (esSplit) cajaSplit.textContent = textoPreviewSplit().texto;
+      }
     };
     f.oninput = ajusta;
     f.onchange = ajusta;
@@ -1573,7 +1672,12 @@
 
   async function borrarMov(id) {
     const m = E.cfg.movimientos.find(x => x.id === id);
-    if (!confirm(`¿Borrar ${(E.tiposMov[m.tipo] || "").toLowerCase()} de ${eur(m.importe)} del ${fecha(m.fecha)} en «${nombre(prod(m.producto))}»?`)) return;
+    if (!m) return;
+    const msg = m.tipo === "split"
+      ? `¿Borrar el split de «${nombre(prod(m.producto))}» del ${fecha(m.fecha)} (factor ${num(m.factor, 6)})? `
+        + "Se deshará el ajuste: las unidades de los movimientos anteriores se dividirán por el factor."
+      : `¿Borrar ${(E.tiposMov[m.tipo] || "").toLowerCase()} de ${eur(m.importe)} del ${fecha(m.fecha)} en «${nombre(prod(m.producto))}»?`;
+    if (!confirm(msg)) return;
     try { await borra("movimientos", id); pinta(); } catch (x) { alert(x.message); }
   }
 

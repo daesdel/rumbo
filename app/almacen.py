@@ -20,7 +20,7 @@ TIPOS_MOV = {"compra": "Compra", "venta": "Venta", "entrega": "Entrega entrante"
              "comision": "Comisión", "interes": "Intereses", "impuesto": "Impuesto",
              "deposito": "Depósito", "retirada": "Retirada", "transferencia": "Transferencia",
              "traspaso": "Traspaso", "saldo": "Saldo", "cambio_divisa": "Cambio de divisa",
-             "apertura": "Apertura"}
+             "apertura": "Apertura", "split": "Split (ajuste de unidades)"}
 # Tipos que pueden anotarse sin producto (movimientos de una cuenta de efectivo).
 MOV_SIN_PRODUCTO = ("deposito", "retirada", "transferencia", "traspaso", "saldo",
                     "cambio_divisa", "apertura", "interes", "impuesto", "comision")
@@ -354,11 +354,103 @@ def aportado_de(cfg, pid, excluir=None):
     return ap
 
 
+def nota_split(factor):
+    """«1 × 20» para un 1 por 20 (factor 0,05) y «2 × 1» para un 2 por 1 (factor 2)."""
+    factor = float(factor)
+    if factor < 1:
+        return "1 × " + fmt_num(1.0 / factor)
+    return fmt_num(factor) + " × 1"
+
+
+def movimientos_afectados_split(cfg, mov):
+    """Movimientos que un split ajusta (o deshace al borrarlo): los anteriores a su
+    fecha, del mismo producto, que llevan unidades (compra, venta o entrega).
+
+    Si el marcador guarda la lista `ajustados` (los ids que se ajustaron de verdad),
+    manda esa lista: así una compra anterior añadida DESPUÉS del split no se estropea
+    al borrarlo (no la ajustó nadie y no se le aplica el inverso). Los marcadores sin
+    esa lista (hechos a mano o por una versión anterior) usan la regla por fechas."""
+    if not mov or mov.get("tipo") != "split":
+        return []
+    ids = mov.get("ajustados")
+    if isinstance(ids, list):
+        dentro = set(ids)
+        return [m for m in cfg.get("movimientos", []) if m.get("id") in dentro]
+    f = mov.get("fecha") or ""
+    return [m for m in cfg.get("movimientos", [])
+            if m.get("id") != mov.get("id") and m.get("producto") == mov.get("producto")
+            and (m.get("fecha") or "") < f
+            and m.get("tipo") in ("compra", "venta", "entrega")
+            and float(m.get("unidades") or 0) > 0]
+
+
+def _guarda_split(cfg, datos):
+    """Anota un split: cambia el número de unidades de los movimientos anteriores y
+    deja un marcador. No mueve dinero (ni cuenta, ni importe, ni comisión).
+
+    El ajuste es FÍSICO: las unidades se multiplican por el factor y los importes no
+    se tocan. Así el FIFO, las series, el precio medio y el aportado salen solos, sin
+    tocar su lógica. El factor es unidades nuevas ÷ viejas (1 por 20 → 0,05)."""
+    errores = []
+    if datos.get("id"):
+        errores.append("Un split no se edita: bórralo y vuelve a anotarlo.")
+    p = producto(cfg, datos.get("producto")) if datos.get("producto") else None
+    if not p:
+        errores.append("Elige el producto del split.")
+    elif (p.get("tipo") in SOLO_SALDO or p.get("fuente") == "manual"
+          or not p.get("codigo")):
+        errores.append(f"«{p.get('corto') or p['nombre']}» se valora a mano (por saldo, no por "
+                       "unidades × precio): no admite split.")
+    f = fecha(datos.get("fecha"), errores)
+    factor = numero(datos.get("factor"), "el factor del split", errores,
+                    obligatorio=True, mayor_que=0)
+    if factor is not None and factor == 1:
+        errores.append("El factor del split no puede ser 1: un split cambia el número de unidades "
+                       "(1 por 20 → 0,05; 2 por 1 → 2).")
+    if p and f:
+        if any(m.get("tipo") == "split" and m.get("producto") == p["id"]
+               and m.get("fecha") == f for m in cfg.get("movimientos", [])):
+            errores.append(f"Ya hay un split de «{p.get('corto') or p['nombre']}» anotado el "
+                           f"{fmt_fecha(f)}: no se puede anotar dos veces el mismo día.")
+    if errores:
+        raise ErrorValidacion(errores)
+
+    ajustados = []
+    for m in cfg.get("movimientos", []):
+        if (m.get("producto") == p["id"] and (m.get("fecha") or "") < f
+                and m.get("tipo") in ("compra", "venta", "entrega")
+                and float(m.get("unidades") or 0) > 0):
+            # Misma precisión que al guardar cualquier movimiento (8 decimales); no se
+            # redondea a unidades enteras: la app admite fracciones.
+            m["unidades"] = round(float(m["unidades"]) * factor, 8)
+            ajustados.append(m.get("id"))
+    mov = {"id": siguiente_id(cfg.setdefault("movimientos", []), "m"),
+           "fecha": f, "tipo": "split", "producto": p["id"], "factor": factor,
+           "unidades": 0.0, "importe": 0.0}
+    nota = texto(datos.get("nota")) or nota_split(factor)
+    if nota:
+        mov["nota"] = nota
+    if ajustados:
+        # Qué movimientos se ajustaron, para que «Borrar split» deshaga exactamente
+        # eso y no toque una compra anterior añadida después del split.
+        mov["ajustados"] = ajustados
+    cfg["movimientos"].append(mov)
+    cfg["movimientos"].sort(key=lambda m: m["fecha"])
+    return mov
+
+
 def guarda_movimiento(cfg, datos):
     errores = []
     tipo = datos.get("tipo")
     if tipo not in TIPOS_MOV:
         errores.append("Elige el tipo de movimiento: " + ", ".join(TIPOS_MOV) + ".")
+    if tipo == "split":
+        return _guarda_split(cfg, datos)
+    if datos.get("id"):
+        previo_split = next((m for m in cfg.get("movimientos", [])
+                             if m.get("id") == datos.get("id")), None)
+        if previo_split and previo_split.get("tipo") == "split":
+            raise ErrorValidacion(["Un split no se edita: bórralo y vuelve a anotarlo."])
     p = producto(cfg, datos.get("producto")) if datos.get("producto") else None
     cid = texto(datos.get("cuenta"))
     if cid and not cuenta(cfg, cid):
@@ -523,7 +615,7 @@ CAMPOS_MOV_EXTRA = ("cuenta", "contrapartida", "propietario", "importeOriginal",
                     "importeSalida", "monedaSalida", "importeEntrada", "monedaEntrada",
                     "comisionMoneda",
                     "monedaOriginal", "tipoCambio", "impuestos", "origen", "fuente", "urlFuente",
-                    "productoOrigen")
+                    "productoOrigen", "factor")
 
 
 def producto_efectivo_de(cfg, cid):
@@ -573,10 +665,21 @@ def migra_efectivo(cfg):
 
 
 def borra_movimiento(cfg, mid):
-    antes = len(cfg.get("movimientos", []))
-    cfg["movimientos"] = [m for m in cfg.get("movimientos", []) if m.get("id") != mid]
-    if len(cfg["movimientos"]) == antes:
+    lista = cfg.get("movimientos", [])
+    m = next((x for x in lista if x.get("id") == mid), None)
+    if m is None:
         raise ErrorValidacion(["Ese movimiento ya no existe."])
+    # Borrar un split deshace su ajuste: las unidades de los movimientos anteriores
+    # se dividen por el factor y luego se quita el marcador.
+    if m.get("tipo") == "split":
+        try:
+            factor = float(m.get("factor"))
+        except (TypeError, ValueError):
+            factor = 0.0
+        if factor > 0 and factor != 1:
+            for x in movimientos_afectados_split(cfg, m):
+                x["unidades"] = round(float(x["unidades"]) / factor, 8)
+    cfg["movimientos"] = [x for x in lista if x.get("id") != mid]
     ((cfg.get("fiscal") or {}).get("retencionPais") or {}).pop(mid, None)
 
 

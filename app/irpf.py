@@ -24,6 +24,7 @@ TIPOS = {
     "deposito": "Depósito", "retirada": "Retirada", "transferencia": "Transferencia",
     "traspaso": "Traspaso", "cambio_divisa": "Cambio de divisa",
     "entrega": "Entrega (escisión)", "reclasifica": "Reclasificación", "saldo": "Saldo",
+    "split": "Split (ajuste de unidades)",
 }
 
 # Tipos cuyo importe guardado es el NETO de una operación con impuestos y comisión.

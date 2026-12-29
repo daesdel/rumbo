@@ -15,6 +15,57 @@ Todas las versiones de Rumbo, con su fecha y un resumen de lo que cambia.
 
 ---
 
+## V2.06 — 29 de diciembre de 2026
+
+**Splits (acciones corporativas): nuevo movimiento «Split (ajuste de unidades)».**
+
+- **Tipo `split`** en Mis datos → Movimientos (la píldora sale sola de `tiposMov`; también está en
+  «Anotar movimiento» de la ficha de un producto). Campos: producto, fecha y **factor** (unidades
+  nuevas ÷ viejas: 1×20 → 0,05; 2×1 → 2; admite coma decimal). Sin cuenta, importe, impuesto,
+  comisión ni propietario: no mueve dinero.
+- **Validación** (`almacen.py`): producto obligatorio y con precio (los valorados a mano se
+  rechazan con un mensaje claro); factor > 0 y ≠ 1; fecha válida y no futura; no se admite un
+  segundo split del mismo producto el mismo día; los splits no se editan (se borran y se vuelven
+  a anotar). Nota automática «1 × 20» / «2 × 1» si no se escribe.
+- **Ajuste físico** al guardar: a los movimientos del producto con fecha **estrictamente anterior**
+  al split y tipo compra/venta/entrega con unidades > 0 se les multiplica `unidades` por el factor
+  (8 decimales, admite fracciones). `importe`, `comision`, `impuestos`, `importeOriginal` y
+  `tipoCambio` quedan intactos. El split se guarda como marcador
+  `{tipo:"split", fecha, producto, factor, unidades:0, importe:0, nota}`.
+- **Motor**: sin cambios de lógica en FIFO/series/TIR/TWR; `ORDEN_TIPO["split"] = 15` y el
+  marcador no genera evento ni flujo. Las unidades ya ajustadas hacen que `aportaciones`, `duenos`,
+  `unidades_a`, el precio medio y el aportado salgan solos.
+- **Borrar split**: botón «Borrar split» en la lista (en lugar de Editar/Replicar/Borrar); aplica
+  1/factor a los movimientos que el split ajustó de verdad y quita el marcador. El marcador guarda
+  sus ids en `ajustados` (los splits sin esa lista, por ejemplo hechos a mano, usan la regla por
+  fechas). Así una compra anterior añadida después del split no se estropea al borrarlo.
+- **Cache de precios**: al guardar o borrar un split se borran los ficheros de cache del producto
+  (Yahoo `SES.json`; `MS_…` y `.F` de Morningstar; `CG_…` de CoinGecko; respaldo) —las divisas no—
+  para que el recálculo inmediato (`recalcula("faltan")`) re-descargue todo el histórico, que Yahoo
+  ya entrega ajustado por el split.
+- **UI** (`editor.js`): con Split se ocultan unidades, moneda, importe, impuesto, comisión, país,
+  cuenta, contrapartida, propietario y vínculo; aparece el campo **Factor** («1×20 → 0,05 ·
+  2×1 → 2»). **Vista previa** en vivo («Se ajustarán 4 movimientos anteriores: 961 → 48,05
+  unidades · precio medio 1,0176 → 20,3523 € · importe aportado 977,93 € (no cambia)») y
+  confirmación antes de guardar. El split sale en la lista con su tipo, sin unidades, importe ni
+  precio, con su nota y solo con «Borrar split».
+- **Avisos**: al guardar, cuántos movimientos anteriores se han ajustado (o que no había ninguno);
+  al borrar, cuántos se han deshecho. Si luego se anota/edita una compra, venta o entrega anterior a
+  un split ya registrado, se avisa de que no queda ajustada y de cómo arreglarlo: borrar el split y
+  volver a registrarlo (como «Borrar split» solo deshace lo que ajustó, la compra nueva no se toca y
+  el nuevo split sí la ajusta). **Limitación conocida** documentada en la ayuda del formulario.
+- **Fiscal**: sin cambios; la regla de 2 meses solo mira `compra`, así que el split no dispara nada
+  y el GPP/FIFO no cambia. **CSV/IRPF** (`irpf.py`): etiqueta «Split (ajuste de unidades)»; no es
+  evento fiscal (importe 0). **Marcador en la gráfica de la ficha**: no incluido (cosmético, para
+  después).
+- **Tests**: `tests/test_split.py` (19 nuevos): ajuste 1:20 y 2:1, solo anteriores, validaciones,
+  borrado inverso (también con una compra anterior añadida después), FIFO con venta previa (mismo
+  resultado), serie/TWR/TIR equivalentes a la cartera sin ajustar, serie continua sin salto ×20,
+  regla de 2 meses y GPP iguales, etiquetas, cache por fuente y API (cache borrada antes de
+  recalcular, avisos y errores 400). **366 tests.**
+
+---
+
 ## V2.05 — 28 de diciembre de 2026
 
 **Comparación «¿Y si lo hubieras metido todo en un indexado?»: Total | Invertido.**

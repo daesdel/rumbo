@@ -1229,6 +1229,52 @@ def refresca_efectivo(cfg, mov, avisos=None):
     return tocado
 
 
+def _olvida_cache_de(cfg, pid):
+    """Tira la cache de precios de un producto para que el recálculo que viene
+    justo después lo vuelva a descargar. Tras un split, Yahoo ya da todo el
+    histórico ajustado; si la cache es diaria, sin borrarla no se refrescaría."""
+    p = almacen.producto(cfg, pid) if pid else None
+    if not p:
+        return []
+    try:
+        return motor.olvida_cache_producto(p, os.path.join(DATOS, "cache"))
+    except OSError:
+        return []
+
+
+def _avisa_split(cfg, mov, avisos):
+    """Le cuenta al usuario lo que acaba de pasar con el split (cuántos movimientos
+    anteriores ajustó, o que no había ninguno)."""
+    p = almacen.producto(cfg, mov.get("producto")) or {}
+    nom = p.get("corto") or p.get("nombre") or "el producto"
+    n = len(almacen.movimientos_afectados_split(cfg, mov))
+    if n:
+        avisos.append(f"Split de «{nom}» ({almacen.nota_split(mov.get('factor'))}): se han "
+                      f"ajustado {n} movimientos anteriores. Se vuelve a descargar su histórico "
+                      "de precios, que ya viene ajustado por el split.")
+    else:
+        avisos.append(f"Split de «{nom}» anotado, pero no hay movimientos anteriores a "
+                      f"{almacen.fmt_fecha(mov.get('fecha'))}: no se ha ajustado ninguna unidad.")
+
+
+def _avisa_split_posterior(cfg, mov, avisos):
+    """Si se anota (o edita) un movimiento anterior a un split ya registrado, ese
+    movimiento NO queda ajustado (el ajuste fue físico al guardar el split). Se avisa
+    para que se sepa cómo arreglarlo: borrar el split y volver a anotarlo."""
+    if mov.get("tipo") not in ("compra", "venta", "entrega") or not mov.get("producto"):
+        return
+    sp = [m for m in cfg.get("movimientos", []) if m.get("tipo") == "split"
+          and m.get("producto") == mov.get("producto")
+          and (m.get("fecha") or "") > (mov.get("fecha") or "")]
+    if not sp:
+        return
+    p = almacen.producto(cfg, mov.get("producto")) or {}
+    nom = p.get("corto") or p.get("nombre") or "el producto"
+    avisos.append(f"«{nom}» tiene un split anotado el {almacen.fmt_fecha(sp[0]['fecha'])} y este "
+                  "movimiento es anterior: no queda ajustado por ese split. Si quieres que se "
+                  "ajuste, borra el split y vuelve a anotarlo.")
+
+
 @app.post("/api/<coleccion>")
 def api_guardar(coleccion):
     if coleccion not in GUARDAR:
@@ -1247,7 +1293,9 @@ def api_guardar(coleccion):
                 m0 = next((m for m in cfg.get("movimientos", [])
                            if m.get("id") == datos.get("id")), None)
                 previo = dict(m0) if m0 else None
-            mov = GUARDAR[coleccion](cfg, _importe_en_eur(datos))
+            # Un split no lleva importe ni moneda: no hay nada que convertir a euros.
+            mov = GUARDAR[coleccion](cfg, datos if datos.get("tipo") == "split"
+                                     else _importe_en_eur(datos))
             # Primero el día que queda atrás (el movimiento ya no cuenta en él, así
             # que su saldo se rehace sin él) y después el nuevo: al revés, el nuevo
             # se apoyaría en un saldo que aún llevaba este movimiento y lo duplicaría.
@@ -1257,6 +1305,13 @@ def api_guardar(coleccion):
             _rehace_cuentas(cfg, mov, avisos)
             if previo:
                 _rehace_cuentas(cfg, previo, avisos)
+            if mov.get("tipo") == "split":
+                # Yahoo da el histórico ya ajustado por el split. La cache del
+                # producto se tira para que el recálculo lo vuelva a descargar.
+                _olvida_cache_de(cfg, mov.get("producto"))
+                _avisa_split(cfg, mov, avisos)
+            else:
+                _avisa_split_posterior(cfg, mov, avisos)
             return mov
         if coleccion != "productos":
             return GUARDAR[coleccion](cfg, datos)
@@ -1278,12 +1333,24 @@ def api_borrar(coleccion, ident):
 
     def fn(cfg):
         mov = None
+        n_split = 0
         if coleccion == "movimientos":
             mov = next((m for m in cfg.get("movimientos", []) if m.get("id") == ident), None)
+            if mov and mov.get("tipo") == "split":
+                n_split = len(almacen.movimientos_afectados_split(cfg, mov))
         item = BORRAR[coleccion](cfg, ident)
         # Borrado un dividendo o un interés, el dinero deja de estar en la cuenta.
         refresca_efectivo(cfg, mov, avisos)
         _rehace_cuentas(cfg, mov, avisos)
+        if mov and mov.get("tipo") == "split":
+            _olvida_cache_de(cfg, mov.get("producto"))
+            p = almacen.producto(cfg, mov.get("producto")) or {}
+            nom = p.get("corto") or p.get("nombre") or "el producto"
+            if n_split:
+                avisos.append(f"Split de «{nom}» borrado: se ha deshecho el ajuste de {n_split} "
+                              "movimientos anteriores. Se vuelve a descargar su histórico de precios.")
+            else:
+                avisos.append(f"Split de «{nom}» borrado: no había movimientos anteriores que ajustar.")
         return item
     return cambia(fn, avisos)
 
